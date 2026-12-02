@@ -408,9 +408,9 @@ function draw() {
   // towers + units sorted far-to-near
   const oy = e => e.y + ((RS.get(e.id) || {}).oy || 0) + (e.s.air ? -1 : 0); const ents = b.ents.filter(e => !e.dead).sort((a, b2) => oy(b2) - oy(a));
   drawDead();
-  for (const e of ents) if (!e.s.air) drawEnt(e);
-  for (const e of b.towers[0].concat(b.towers[1])) if (e.dead) drawRubble(e);
-  for (const e of ents) if (e.s.air) drawEnt(e);
+  for (const e of b.towers[0].concat(b.towers[1])) if (e.dead) drawRubble(e); // rubble is ground: draw it under units/huts (it used to cover anything standing on a fallen tower)
+  for (const e of ents) if (!e.s.air) drawEntSafe(e);
+  for (const e of ents) if (e.s.air) drawEntSafe(e);
   for (const p of b.projs) drawProj(p);
   for (const f of b.fx) if (f.k === 'beam') { c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; const fl = .7 + .3 * Math.sin(VFX.t * 40);
     c.strokeStyle = `rgba(255,60,40,${.35 * fl})`; c.lineWidth = ts * .28; line(f.x, f.y + .9, f.x2, f.y2 + .4); c.strokeStyle = `rgba(255,190,170,${fl})`; c.lineWidth = ts * .07; line(f.x, f.y + .9, f.x2, f.y2 + .4); c.restore(); if (Math.random() < .4) burst(f.x2, f.y2 + .3, 1, ['#ff6a4a', '#ffd0c0'], 1.2, .2, .04, 1.5); }
@@ -541,6 +541,11 @@ function unitAudio() { const A2 = window.ArenaAudio; if (!A2 || !A2.loop) return
     cand.sort((a, c) => a[0] - c[0]); for (const [d, e, nm] of cand.slice(0, 4)) want.set('u' + e.id, [nm, Math.max(.04, .26 - d * .012)]); }
   for (const k of A2.loopKeys()) if (!want.has(k)) A2.loopStop(k);
   for (const [k, [nm, g]] of want) A2.loop(k, nm, g, .94 + (parseInt(k.slice(1), 10) % 13) * .01); }
+// never let one unit's draw error (or a NaN transform) blank the rest of the frame: isolate each draw, fall back to a team-colored token
+const DRAW_ERR = new Set();
+function drawEntSafe(e) { const c = ctx; c.save(); try { drawEnt(e); } catch (err) { if (!DRAW_ERR.has(e.uid)) { DRAW_ERR.add(e.uid); console.warn('drawEnt', e.uid, err); } c.restore(); c.save(); try { drawToken(e); } catch (_) { } } c.restore(); }
+function drawToken(e) { if (!Number.isFinite(e.x + e.y)) return; const c = ctx, ts = L.ts, r = Math.max(.35, (e.s.cr || .5)); c.globalAlpha = 1;
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(sx(e.x), sy(e.y), r * ts, r * ts * .5, 0, 0, 7); c.fill(); c.fillStyle = SIDE_COL[e.side]; c.strokeStyle = '#fff'; c.lineWidth = Math.max(1.5, ts * .07); c.beginPath(); c.arc(sx(e.x), sy(e.y + r * .9), r * ts * .8, 0, 7); c.fill(); c.stroke(); }
 function drawEnt(e) {
   const c = ctx, ts = L.ts, s = e.s;
   if (e.tower) {
