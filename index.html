@@ -77,7 +77,8 @@
     <p class="muted">You play with your deck from Decks and always see your own side at the bottom. No account needed: your name and friend list stay on this device.</p>
   </div>
   <div id="olRoom" class="olBox hidden">
-    <div class="olLbl">ROOM CODE</div><div id="olShowCode" class="olCode">-----</div>
+    <div class="radar" aria-hidden="true"><i class="sweep"></i><i class="blip"></i></div>
+    <div class="olLbl">ROOM CODE</div><button id="olCopy" class="codeChip" aria-label="Copy room code"><span id="olShowCode" class="olCode">-----</span><span class="cpy" id="olCopyLbl">TAP TO COPY</span></button>
     <button class="big" id="olShare">Share invite link</button>
     <div id="olStatus" class="olStatus"></div>
     <button class="big alt" id="olCancel">Cancel</button>
