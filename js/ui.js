@@ -95,11 +95,11 @@ function vfxUpdate(dt) {
     const dx = ix - st.x, dy = iy - st.y, mv = Math.hypot(dx, dy);
     if (Math.abs(st.vx || 0) > .008) st.face = st.vx > 0 ? 1 : -1; else if (e.target && !e.target.dead && e.attacking) st.face = e.target.x >= e.x ? 1 : -1;
     if (st.up === undefined) st.up = e.side === 0;
-    if (e.attacking && e.target && !e.target.dead) { if (Math.abs(e.target.y - e.y) > .25) st.up = e.target.y > e.y; } else if (dy > .006) st.up = true; else if (dy < -.006) st.up = false;
+    if (e.attacking && e.target && !e.target.dead) { if (Math.abs(e.target.y - e.y) > .25) st.up = e.target.y > e.y; } else if ((st.vy || 0) > .01) st.up = true; else if ((st.vy || 0) < -.01) st.up = false;
     { const kv = dt > 0 ? 1 - Math.pow(.85, dt * 60) : 0; // frame-rate independent smoothing
       st.vx = (st.vx || 0) * (1 - kv) + (dt > 0 ? Math.max(-.15, Math.min(.15, dx / Math.max(dt, .001) * .04)) : 0) * kv; st.vy = (st.vy || 0) * (1 - kv) + (dt > 0 ? Math.max(-.15, Math.min(.15, dy / Math.max(dt, .001) * .04)) : 0) * kv; }
     if (dt > 0 && mv / dt > .05) st.lastMv = VFX.t; // moving with a short hold, so a frame without a sim tick never flips walk <-> idle
-    st.moving = !e.attacking && VFX.t - st.lastMv < .12; st.walk += mv * 11; // walk cycle driven by distance travelled (11 rad per tile = one stride pair per ~0.57 tiles): no foot sliding
+    st.moving = !e.attacking && VFX.t - st.lastMv < .12; st.walk += mv * 11 * ((e.s && e.s.spd >= 90) ? 1.3 : 1); // walk cycle driven by distance travelled (11 rad per tile = one stride pair per ~0.57 tiles): no foot sliding
     st.mvA += ((st.moving ? 1 : 0) - st.mvA) * (dt > 0 ? 1 - Math.pow(.001, dt) : 0); // eased start/stop for bob + squash
     if (e.hp < st.hp - .5) { const d = st.hp - e.hp; st.flash = .14; if (!e.tower) st.kx = -st.face * Math.min(.18, .05 + d / Math.max(1, e.maxHp) * .6); const n = VFX.nums.find(q => q.id === e.id && q.t > .55); if (n) { n.v += d; n.t = .9; } else VFX.nums.push({ dx: rnd(-.5, .5), big: d > Math.max(1, e.maxHp) * .15, id: e.id, x: e.x + rnd(-.25, .25), y: e.y + (e.s.air ? .55 : 0) + (e.tower ? e.s.foot * .55 : .9), v: d, t: .9, tower: !!e.tower }); }
     st.flash = Math.max(0, st.flash - dt); st.kx = (st.kx || 0) * Math.pow(.0005, dt); st.x = ix; st.y = iy; st.hp = e.hp; st.e = e;
@@ -582,12 +582,13 @@ function drawEnt(e) {
     const hov = s.air ? Math.sin(VFX.t * 3 + st.ph) * .1 : 0;
     const bounce = veh && st.moving ? Math.abs(Math.sin(VFX.t * 17 + st.ph)) * .045 : 0;
     const hit = st.flash > 0 ? st.flash / .14 : 0;
-    const lean = (st.moving ? (st.vx || 0) * .9 : 0) + (s.air ? (st.vx || 0) * 1.6 : 0) + fidget - (row === 1 ? kick * .1 * st.face : 0);
+    const gw = !s.air && !veh && !RBM[e.uid] ? (st.mvA || 0) : 0, hop = Math.abs(Math.sin(st.walk)) * .14 * gw, sway = Math.sin(st.walk) * .075 * gw; // procedural walk: the sheet walk rows barely move (audit 2-6% px), so drive a step hop + rock from the distance-based walk phase
+    const lean = (st.moving ? (st.vx || 0) * 2.6 : 0) + (s.air ? (st.vx || 0) * 1.6 : 0) + fidget + sway * st.face - (row === 1 ? kick * .1 * st.face : 0);
     st.sh = sh; st.sw = H; st.shh = H; st.nf = NF;
     { const alt = s.air ? 1 + hov : 0; c.fillStyle = 'rgba(0,0,0,' + (s.air ? .2 - hov * .3 : .38) + ')'; c.beginPath(); c.ellipse(sx(ex + .1 + alt * .35), sy(ey - .05 - alt * .3), r * ts * (s.air ? .85 - hov * .4 : 1.1) * pk, r * ts * (s.air ? .38 - hov * .2 : .5) * pk, 0, 0, 7); c.fill(); } // air: the shadow sits off to the light's far side by altitude
     if (!s.air) { c.strokeStyle = e.side ? 'rgba(255,110,60,.9)' : 'rgba(60,210,230,.9)'; c.lineWidth = Math.max(1.5, ts * .08); c.beginPath(); c.ellipse(sx(ex), sy(ey - .02), r * ts * .95, r * ts * .44, 0, 0, 7); c.stroke(); }
-    const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air && !veh ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : 0; // juice: landing squash, per-step squash/stretch
-    const W = H * pk * (1 + hit * .09 + popSq - step * .6), HH = H * pk * breathe * (1 - hit * .1 - popSq * .8 + step) * (1 - bounce * .3), px = sx(ex) - st.face * kick * ts * .1 + (st.kx || 0) * ts, py = sy(ey + lift + hov + drop + bounce) + r * ts * .35;
+    const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air && !veh ? (RBM[e.uid] ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : -Math.cos(st.walk * 2) * .055 * gw) : 0; // juice: landing squash, per-step squash/stretch
+    const W = H * pk * (1 + hit * .09 + popSq - step * .6), HH = H * pk * breathe * (1 - hit * .1 - popSq * .8 + step) * (1 - bounce * .3), px = sx(ex) - st.face * kick * ts * .1 + (st.kx || 0) * ts, py = sy(ey + lift + hov + drop + bounce + hop) + r * ts * .35;
     if (e.deploy > 0) { const dt0 = (D.CARD[e.cardId] || {}).dt || 1, k = Math.max(0, Math.min(1, e.deploy / dt0)); c.save(); c.strokeStyle = e.side ? 'rgba(255,122,69,.95)' : 'rgba(63,208,224,.95)'; c.lineWidth = Math.max(2, ts * .1); c.beginPath(); c.ellipse(sx(ex), sy(ey), r * ts * 1.05, r * ts * .5, 0, -Math.PI / 2, -Math.PI / 2 + (1 - k) * Math.PI * 2); c.stroke(); c.restore(); }
     const rot = Math.max(-.22, Math.min(.22, lean)), cR = Math.cos(rot), sR = Math.sin(rot), toScr = (lx, ly) => [px + lx * st.face * cR - ly * sR, py + lx * st.face * sR + ly * cR];
     setTorso(st, ...toScr(0, -HH * .45));
