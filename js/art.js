@@ -63,6 +63,8 @@ function compose(card, im, w = 120, h = 146) {
 }
 function artFile(base) { const L = root.ARENA_ART || []; return ['.webp', '.png', '.jpg'].map(e => base + e).find(f => L.indexOf(f) >= 0); }
 function cardHtml(card) { // DOM card face; file icons are layered with CSS (canvas export of file images is blocked in WebView)
+  const pf = artFile('portraits/' + card.id); // pre-framed portrait (tools/card_portraits.py): centered, common feet baseline, same scale
+  if (pf) return `<div class="face hero port" style="background:radial-gradient(circle at 50% 30%, ${shade(card.color, 1.15)} 0, ${shade(card.color, .75)} 45%, ${shade(card.color, .4)} 100%)"><img src="art/${pf}" alt=""></div>`;
   const uf = card.unit && artFile('units/' + card.unit);
   if (uf) return `<div class="face hero" style="background:radial-gradient(circle at 50% 30%, ${shade(card.color, 1.15)} 0, ${shade(card.color, .75)} 45%, ${shade(card.color, .4)} 100%)"><img src="art/${uf}" alt="" style="margin-top:${(-((root.ARENA_ART_TOP || {})[card.unit] || 0) * 150 - 2).toFixed(1)}%"></div>`;
   const sf = (card.type === 'building' && artFile('bld/' + card.unit)) || (card.type === 'spell' && artFile('spells/' + card.id));
@@ -78,7 +80,7 @@ function cardImg(card) {
 function probe(onDone) {
   const list = new Set(root.ARENA_ART || []); const extra = root.ArenaArt.extra; let left = 0; let total = 0; const done = () => { left--; try { root.ArenaArt.onProgress && root.ArenaArt.onProgress(total - left, total); } catch (e) { } if (left <= 0 && onDone) onDone(); };
   D.CARDS.forEach(c => { const f = 'cards/' + c.id + '.png'; if (!list.has(f)) return; left++; const im = new Image(); im.onload = () => { icons[c.id] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
-  list.forEach(f => { if (f.startsWith('cards/') || f.startsWith('units-back/') || f.startsWith('spells/') || f === 'app_icon.png') return; const n = f.replace(/\.(png|webp|jpg)$/, ''); left++; const im = new Image(); im.onload = () => { extra[n] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
+  list.forEach(f => { if (f.startsWith('cards/') || f.startsWith('units-back/') || f.startsWith('spells/') || f.startsWith('portraits/') || f === 'app_icon.png') return; const n = f.replace(/\.(png|webp|jpg)$/, ''); left++; const im = new Image(); im.onload = () => { extra[n] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
   total = left; if (!left && onDone) onDone();
 }
 root.ArenaArt = { cardImg, cardHtml, glyph, shade, probe, icons, extra: {} };
