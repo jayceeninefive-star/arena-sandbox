@@ -102,7 +102,7 @@ class Battle {
   // ---------- entities
   spawnUnit(uid, side, x, y, extra = {}) {
     const s = D.UNITS[uid]; if (!s) throw new Error('unknown unit ' + uid);
-    const e = Object.assign({ id: this.nextId++, uid, s, side, x, y, hp: s.hp, maxHp: s.hp, deploy: 1.0, target: null, atkTimer: 0, attacking: false,
+    const e = Object.assign({ id: this.nextId++, uid, s, side, x, y, home: x < W / 2 ? 0 : 1, hp: s.hp, maxHp: s.hp, deploy: 1.0, target: null, atkTimer: 0, attacking: false,
       stun: 0, freeze: 0, slow: 0, slowT: 0, born: this.t, life: s.life || 0, spawnTimer: s.spawn ? s.spawn.start : 0, chargeDist: 0, charging: false,
       rampT: 0, tower: !!s.tower, hidden: !!s.hides, hideTimer: 0, dead: false, path: null, lastTarget: null }, extra);
     this.ents.push(e); return e;
@@ -238,20 +238,27 @@ class Battle {
   defaultTarget(e) { // nearest enemy guard tower in lane, else keep
     const ts = this.towers[1 - e.side];
     if (e.s.tg === 'b' || true) {
-      const lane = e.x < W / 2 ? 0 : 1;
+      const lane = this.laneOf(e);
       const g = ts.find(t => t.towerKind === 'guard' && t.lane === lane && !t.dead);
       if (g) return g;
       const best = ts.filter(t => !t.dead).sort((a, b) => dist(a, e) - dist(b, e))[0];
       return best || null;
     }
   }
+  // lanes: a troop belongs to the lane it was placed in (or is clearly standing in now); it only takes a target in the other lane
+  // when that target is within its aggro range (attack range + 1 tile) or its own lane has nothing left (that lane's enemy guard is down).
+  // Center band (|x - mid| < 1.5) and the keep belong to both lanes. Pure function of sim state: deterministic for lockstep.
+  laneOf(e) { const m = W / 2; if (Math.abs(e.x - m) >= 1.5) return e.x < m ? 0 : 1; return e.home !== undefined ? e.home : (e.x < m ? 0 : 1); }
+  tgtLane(o) { if (o.tower) return o.towerKind === 'keep' ? -1 : o.lane; const m = W / 2; return Math.abs(o.x - m) < 1.5 ? -1 : (o.x < m ? 0 : 1); }
   pickTarget(e) {
     const s = e.s; let best = null, bd = 1e9;
+    const lane = s.bldg ? -1 : this.laneOf(e), laneOpen = lane >= 0 && this.towers[1 - e.side].some(t => t.towerKind === 'guard' && t.lane === lane && !t.dead);
     for (const o of this.ents) {
       if (!this.canTarget(e, o) || o.deploy > 0 && !o.tower) { if (!(o.deploy > 0 && this.canTarget(e, o))) continue; }
       const d = this.edgeDist(e, o);
       const lim = s.bldg ? s.rng : s.sight;
       if (d > lim) continue;
+      if (laneOpen) { const ol = this.tgtLane(o); if (ol >= 0 && ol !== lane && d > s.rng + 1) continue; } // stay in lane
       if (s.tg !== 'b' && !s.bldg && !s.air && !s.jump && o.tower === undefined && this.crossesRiver(e, o) && d > s.rng) { /* allowed: troops chase across bridges */ }
       if (d < bd) { bd = d; best = o; }
     }
