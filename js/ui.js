@@ -804,7 +804,12 @@ const OL = {
     if (S.acc > .5 * fast) S.acc = .5 * fast; },
   netUi() { const el = $('netInfo'), on = S.mode === 'online' && !!S.net; el.classList.toggle('hidden', !on); if (!on) { $('netOverlay').classList.add('hidden'); return; }
     const lost = !!this.lostAt, r = Math.round(this.rtt); el.textContent = lost ? 'offline' : r ? r + ' ms' : '· · ·'; el.className = 'net ' + (lost ? 'bad' : r > 180 ? 'mid' : 'good');
-    $('netOverlay').classList.toggle('hidden', !lost || S.b.over); },
+    const Ls = S.net, stall = !lost && !S.b.over && Ls && Ls.stuckAt && Date.now() - Ls.stuckAt > 10000, broken = !S.b.over && Ls && Ls.broken; // N2: peer answers pings but sends no frames
+    if (stall !== this.stallShown || broken !== this.brokenShown) { this.stallShown = stall; this.brokenShown = broken; const box = $('netOverlay');
+      box.querySelector('b').textContent = broken ? 'Match out of sync' : stall ? 'Opponent not responding' : 'Connection lost';
+      box.querySelector('span').textContent = broken ? 'The two games drifted apart and could not be repaired. Leave and start a rematch.' : stall ? 'They are connected but not playing. Wait, claim the win, or leave.' : 'Reconnecting to your opponent… the match resumes where it stopped.';
+      $('netClaim').classList.toggle('hidden', !stall); }
+    $('netOverlay').classList.toggle('hidden', !(lost || stall || broken) || S.b.over); },
 };
 $('olCreate').addEventListener('click', () => OL.host());
 $('olJoinBtn').addEventListener('click', () => OL.join($('olCode').value));
@@ -815,6 +820,7 @@ $('olShare').addEventListener('click', async () => { const url = OL.link(OL.code
   try { if (navigator.share) { await navigator.share(url ? { title: 'Arena 1v1', text, url } : { title: 'Arena 1v1', text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url ? text + '\n' + url : text); banner('Invite copied', 1200); } catch (e) { banner('Code: ' + OL.code, 2000); } });
 $('netLeave').addEventListener('click', () => { OL.leave(); show('home'); });
+$('netClaim').addEventListener('click', () => { OL.peerLeft(); OL.send({ k: 'bye' }); });
 
 // ---------- profile + friends (no accounts: a call sign and a random friend code, stored on this device only)
 const PROFILE_RE = /^[\p{L}\p{N} _.\-]{2,16}$/u;

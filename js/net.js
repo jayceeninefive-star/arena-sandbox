@@ -4,6 +4,16 @@
 // on a mismatch (or after a reconnect) the host sends a full snapshot and the guest resumes from it.
 (function (root) {
 const E = (typeof module !== 'undefined') ? require('./engine.js') : root.ArenaEngine;
+const MAX_RESYNC = 5;
+// Decode a resync snapshot into a scratch battle and check its shape and ranges before it may replace ours (Cyber M2)
+function saneSnap(b, snap, T) { let o; try { o = Object.create(Object.getPrototypeOf(b)); o.restore(snap); } catch (e) { return false; }
+  const fin = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+  if (!fin(o.t, 0, 3600) || Math.abs(o.t - T * E.DT) > .2 || o.t < b.t - 3.1) return false; // battle time must match the tick, no big rewind
+  if (!Array.isArray(o.players) || o.players.length !== 2 || !o.players.every(p => p && fin(p.energy, 0, 10.001) && fin(p.crowns, 0, 3))) return false;
+  if (!Array.isArray(o.towers) || o.towers.length !== 2 || !o.towers.every(a => Array.isArray(a) && a.length === 3)) return false;
+  if (!Array.isArray(o.ents) || o.ents.length > 400 || !Array.isArray(o.projs) || o.projs.length > 600) return false;
+  for (const e of o.ents) if (!e || !fin(e.x, -4, 22) || !fin(e.y, -4, 36) || !fin(e.hp, -1e5, 2e5) || (e.side !== 0 && e.side !== 1)) return false;
+  return true; }
 const DELAY = 3, HASH_EVERY = 15, KEEP = 900, PROTO = 1, RELAY_V = 2; // PROTO: game protocol; RELAY_V: relay protocol (server/PROTOCOL-SECURITY.md)
 
 // a frame's command list: at most 4 deploys, each { c: card id, x, y } with finite in-board numbers
@@ -32,15 +42,15 @@ class Lockstep {
     const old = this.T - KEEP; if (old > 0) { this.frames.delete(old); this.hashes.delete(old); this.remoteHashes.delete(old); }
   }
   check(t) { const a = this.hashes.get(t), r = this.remoteHashes.get(t); if (a === undefined || r === undefined) return;
-    this.remoteHashes.delete(t); if (a !== r) { this.desyncs++; if (!this.isHost) { this.expectSync(); this.send({ k: 'need', t }); } } } // only the guest asks; the host never pushes state unasked
+    this.remoteHashes.delete(t); if (a !== r) { this.desyncs++; if (!this.isHost) { if ((this.needs = (this.needs || 0) + 1) > MAX_RESYNC) { this.broken = true; return; } this.expectSync(); this.send({ k: 'need', t }); } } } // at most MAX_RESYNC resyncs per match (Cyber M2) // only the guest asks; the host never pushes state unasked
   expectSync() { this.syncWanted = Date.now(); }
   sendSync(why) { const now = Date.now(); if (now - (this.syncAt || 0) < 2500) return; this.syncAt = now; this.resyncs++; const fr = []; for (const [t, f] of this.frames) if (t >= this.T) fr.push([t, f[0] || null, f[1] || null]);
     this.send({ k: 'sync', why, T: this.T, snap: this.b.snapshot(), frames: fr, sentUpTo: this.sentUpTo }); }
   applySync(m) { // guest: adopt host state at tick m.T, keep our own not-yet-applied commands and resend them
     // only a snapshot we asked for in the last 10 s, for a nearby tick, that decodes cleanly (Cyber M2)
-    if (!this.syncWanted || Date.now() - this.syncWanted > 10000) return; if (!Number.isInteger(m.T) || m.T < 0 || Math.abs(m.T - this.T) > 1800 || typeof m.snap !== 'string' || m.snap.length > 120000 || !Array.isArray(m.frames) || m.frames.length > 64) return;
+    if (!this.syncWanted || Date.now() - this.syncWanted > 10000) return; if (!Number.isInteger(m.T) || m.T < 0 || Math.abs(m.T - this.T) > 90 || (this.applied || 0) >= MAX_RESYNC || typeof m.snap !== 'string' || m.snap.length > 120000 || !Array.isArray(m.frames) || m.frames.length > 64) return;
     for (const fr of m.frames) if (!Array.isArray(fr) || !Number.isInteger(fr[0]) || fr[0] < m.T || fr[0] > m.T + 64 || (fr[1] !== null && !validCmds(fr[1])) || (fr[2] !== null && !validCmds(fr[2]))) return;
-    try { this.b.restore(m.snap); } catch (e) { return; } this.syncWanted = 0; this.T = m.T; const mine = new Map(); for (const [t, f] of this.frames) if (t >= m.T && f[this.me]) mine.set(t, f[this.me]);
+    if (!saneSnap(this.b, m.snap, m.T)) return; try { this.b.restore(m.snap); } catch (e) { return; } this.applied = (this.applied || 0) + 1; this.syncWanted = 0; this.T = m.T; const mine = new Map(); for (const [t, f] of this.frames) if (t >= m.T && f[this.me]) mine.set(t, f[this.me]);
     this.frames = new Map(); for (const [t, a, b] of m.frames) this.frames.set(t, [a || undefined, b || undefined]);
     for (const [t, c] of mine) { this.frame(t)[this.me] = c; this.send({ k: 'f', t, c }); }
     for (let t = m.T; t <= this.sentUpTo; t++) if (!this.frame(t)[this.me]) { this.frame(t)[this.me] = []; this.send({ k: 'f', t, c: [] }); }
@@ -49,7 +59,7 @@ class Lockstep {
   }
   onMessage(m) { // everything from the peer is untrusted: validate shape and range, drop anything odd (Cyber M3)
     if (!m || typeof m !== 'object') return; const okT = t => Number.isInteger(t) && t >= this.T - 2 && t <= this.T + 240;
-    if (m.k === 'f') { if (!okT(m.t) || !validCmds(m.c)) return; const f = this.frame(m.t); if (f[this.other] === undefined) f[this.other] = m.c; if (m.t > this.lastRemoteT) this.lastRemoteT = m.t; }
+    if (m.k === 'f') { if (!okT(m.t) || !validCmds(m.c)) return; const f = this.frame(m.t); if (f[this.other] === undefined) f[this.other] = m.c; if (m.t > this.lastRemoteT) this.lastRemoteT = m.t; this.lastFrameAt = Date.now(); }
     else if (m.k === 'h') { if (!Number.isInteger(m.t) || m.t > this.T + 240 || m.t < this.T - KEEP || !Number.isInteger(m.h) || this.remoteHashes.size > 200) return; this.remoteHashes.set(m.t, m.h); this.check(m.t); }
     else if (m.k === 'need' && this.isHost) this.sendSync('requested');
     else if (m.k === 'rs') { // resend our frames from t, capped and rate-limited so it can't be used as an amplifier (Cyber M4)
