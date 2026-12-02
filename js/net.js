@@ -14,25 +14,28 @@ function saneSnap(b, snap, T) { let o; try { o = Object.create(Object.getPrototy
   if (!Array.isArray(o.ents) || o.ents.length > 400 || !Array.isArray(o.projs) || o.projs.length > 600) return false;
   for (const e of o.ents) if (!e || !fin(e.x, -4, 22) || !fin(e.y, -4, 36) || !fin(e.hp, -1e5, 2e5) || (e.side !== 0 && e.side !== 1)) return false;
   return true; }
-const DELAY = 3, HASH_EVERY = 15, KEEP = 900, PROTO = 1, RELAY_V = 2; // PROTO: game protocol; RELAY_V: relay protocol (server/PROTOCOL-SECURITY.md)
+const DELAY = 3, MAX_DELAY = 12, HASH_EVERY = 15, KEEP = 900, PROTO = 1, RELAY_V = 2; // PROTO: game protocol; RELAY_V: relay protocol (server/PROTOCOL-SECURITY.md)
 
 // a frame's command list: at most 4 deploys, each { c: card id, x, y } with finite in-board numbers
 function validCmds(c) { if (!Array.isArray(c) || c.length > 4) return false;
   for (const q of c) if (!q || typeof q !== 'object' || typeof q.c !== 'string' || q.c.length > 32 || !Number.isFinite(q.x) || !Number.isFinite(q.y) || q.x < -1 || q.x > 40 || q.y < -1 || q.y > 60) return false; return true; }
+// host-side input delay from the measured round trip: one-way latency plus jitter margin, 3..12 ticks (100..400 ms)
+function pickDelay(rtt) { if (!(rtt > 0)) return 5; return Math.max(DELAY, Math.min(MAX_DELAY, Math.ceil((rtt * .5 + 70) / (1000 / 30)))); }
 class Lockstep {
-  constructor({ battle, me, send, isHost }) {
+  constructor({ battle, me, send, isHost, delay }) {
+    this.D = Number.isInteger(delay) && delay >= DELAY && delay <= MAX_DELAY ? delay : DELAY; // input delay in ticks, picked by the host from the measured ping and sent in `start`, so both sides agree
     this.b = battle; this.me = me; this.other = 1 - me; this.send = send; this.isHost = !!isHost;
-    this.T = 0; this.frames = new Map(); this.sentUpTo = DELAY - 1; this.pending = [];
+    this.T = 0; this.frames = new Map(); this.sentUpTo = this.D - 1; this.pending = [];
     this.hashes = new Map(); this.remoteHashes = new Map(); this.desyncs = 0; this.resyncs = 0; this.waiting = 0; this.lastRemoteT = -1;
-    for (let t = 0; t < DELAY; t++) this.frames.set(t, [[], []]);
+    for (let t = 0; t < this.D; t++) this.frames.set(t, [[], []]);
   }
   frame(t) { let f = this.frames.get(t); if (!f) { f = [undefined, undefined]; this.frames.set(t, f); } return f; }
   queue(card, x, y) { this.pending.push({ c: card, x, y }); }
-  // Send our frame for T+DELAY once (called at the start of each tick).
-  flush() { while (this.sentUpTo < this.T + DELAY) { const t = ++this.sentUpTo; const cmds = this.sentUpTo === this.T + DELAY ? this.pending.splice(0) : []; this.frame(t)[this.me] = cmds; this.send({ k: 'f', t, c: cmds }); } }
+  // Send our frame for T+this.D once (called at the start of each tick).
+  flush() { while (this.sentUpTo < this.T + this.D) { const t = ++this.sentUpTo; const cmds = this.sentUpTo === this.T + this.D ? this.pending.splice(0) : []; this.frame(t)[this.me] = cmds; const r = []; for (let q = t - 1; q >= t - 2; q--) { const f = this.frames.get(q); if (f && f[this.me]) r.push([q, f[this.me]]); } this.send(r.length ? { k: 'f', t, c: cmds, r } : { k: 'f', t, c: cmds }); } }
   canStep() { this.flush(); const f = this.frames.get(this.T); const ok = !!(f && f[0] && f[1]);
     // self-heal lost messages: if we've been stuck on the same tick, ask the peer to resend its frames from there
-    const now = Date.now(); if (ok) this.stuckAt = 0; else if (!this.stuckAt) this.stuckAt = now; else if (now - this.stuckAt > 1200 && now - (this.rsAt || 0) > 1200) { this.rsAt = now; this.send({ k: 'rs', t: this.T }); }
+    const now = Date.now(); if (ok) this.stuckAt = 0; else if (!this.stuckAt) this.stuckAt = now; else if (now - this.stuckAt > 450 && now - (this.rsAt || 0) > 600) { this.rsAt = now; this.send({ k: 'rs', t: this.T }); }
     return ok; }
   step() {
     const f = this.frames.get(this.T), b = this.b;
@@ -59,7 +62,8 @@ class Lockstep {
   }
   onMessage(m) { // everything from the peer is untrusted: validate shape and range, drop anything odd (Cyber M3)
     if (!m || typeof m !== 'object') return; const okT = t => Number.isInteger(t) && t >= this.T - 2 && t <= this.T + 240;
-    if (m.k === 'f') { if (!okT(m.t) || !validCmds(m.c)) return; const f = this.frame(m.t); if (f[this.other] === undefined) f[this.other] = m.c; if (m.t > this.lastRemoteT) this.lastRemoteT = m.t; this.lastFrameAt = Date.now(); }
+    if (m.k === 'f') { if (!okT(m.t) || !validCmds(m.c)) return; const f = this.frame(m.t); if (f[this.other] === undefined) f[this.other] = m.c; if (m.t > this.lastRemoteT) this.lastRemoteT = m.t; this.lastFrameAt = Date.now();
+      if (Array.isArray(m.r) && m.r.length <= 2) for (const e of m.r) { if (!Array.isArray(e) || !okT(e[0]) || e[0] >= m.t || e[0] < m.t - 2 || !validCmds(e[1])) continue; const g = this.frame(e[0]); if (g[this.other] === undefined) g[this.other] = e[1]; } }
     else if (m.k === 'h') { if (!Number.isInteger(m.t) || m.t > this.T + 240 || m.t < this.T - KEEP || !Number.isInteger(m.h) || this.remoteHashes.size > 200) return; this.remoteHashes.set(m.t, m.h); this.check(m.t); }
     else if (m.k === 'need' && this.isHost) this.sendSync('requested');
     else if (m.k === 'rs') { // resend our frames from t, capped and rate-limited so it can't be used as an amplifier (Cyber M4)
@@ -68,7 +72,7 @@ class Lockstep {
     else if (m.k === 'sync' && !this.isHost) this.applySync(m);
   }
   // how many ticks we may run this frame: real-time budget plus a little catch-up when the peer is ahead of us
-  behind() { return Math.max(0, this.lastRemoteT - DELAY - this.T); }
+  behind() { return Math.max(0, this.lastRemoteT - this.D - this.T); }
 }
 
 // ---------- transports: both expose send(obj), close(), and callbacks onopen / onmsg / onlost / onerror
@@ -99,7 +103,20 @@ class PeerTransport { // zero-server fallback: public PeerJS signalling (0.peerj
     c.on('open', () => { if (this.conn !== c) return; this.everOpen = true; this.onopen && this.onopen(); });
     c.on('data', d => { if (this.conn === c && d && typeof d === 'object') this.onmsg && this.onmsg(d); });
     const lost = () => { if (this.conn !== c || this.dead) return; this.onlost && this.onlost(); this.retry(); };
-    c.on('close', lost); c.on('error', lost); }
+    c.on('close', lost); c.on('error', lost); this.watchIce(c); }
+  // ICE watchdog. PeerJS can't renegotiate a restartIce() on a live data channel, so a failed path is restarted the reliable way:
+  // drop that connection and dial again (fresh candidate gathering on every STUN/TURN server). Before the first open, repeated
+  // ICE failures mean there is no route between the two networks (symmetric NAT / CGNAT on mobile data): say so instead of hanging.
+  watchIce(c) { let tries = 0; const hook = () => { const pc = c.peerConnection; if (!pc) { if (tries++ < 40 && this.conn === c) setTimeout(hook, 100); return; }
+      const types = new Set(); pc.addEventListener('icecandidate', ev => { const cd = ev.candidate && ev.candidate.candidate; const m = cd && / typ (\w+)/.exec(cd); if (m) types.add(m[1]); });
+      pc.addEventListener('iceconnectionstatechange', () => { if (this.conn !== c || this.dead) return; const st = pc.iceConnectionState;
+        if (st === 'disconnected') { clearTimeout(this._iceT); this._iceT = setTimeout(() => { if (this.conn === c && pc.iceConnectionState === 'disconnected' && !this.isHost) { try { c.close(); } catch (e) { } } }, 4000); }
+        if (st === 'failed') { this.iceFails = (this.iceFails || 0) + 1;
+          if (!this.everOpen && this.iceFails >= 2) { const why = !types.has('srflx') && !types.has('relay') ? 'Your network blocks direct game links (no public route found).' : 'No network route between your two connections (strict NAT, common on mobile data).';
+            this.onerror && this.onerror(why + ' Put one phone on Wi-Fi, then tap Retry.'); return; }
+          if (!this.isHost) { try { c.close(); } catch (e) { } this.conn = null; this.retry(); } }
+        if (st === 'connected' || st === 'completed') this.iceFails = 0; }); };
+    hook(); }
   reconnectNow() { if (!this.isHost) { try { if (this.conn) this.conn.close(); } catch (e) { } this.conn = null; this.retry(); } }
   send(m) { if (this.conn && this.conn.open) try { this.conn.send(m); } catch (e) { } }
   get open() { return !!(this.conn && this.conn.open); }
@@ -208,6 +225,6 @@ class HubChannel {
     if (m && (m.k === 'f' || m.k === 'h') && Math.random() < loss) { root.__lagSim.dropped++; return true; } setTimeout(() => o.apply(this, args), lo + Math.random() * (hi - lo)); return true; }; };
   wrap(PeerTransport); wrap(RelayTransport); wrap(PeerHub, 1); wrap(RelayHub, 1); })();
 
-const api = { validCmds, deviceSecret, hex32, FRIEND_RE, friendCode, PeerHub, RelayHub, makeHub, HubChannel, Lockstep, PeerTransport, RelayTransport, makeTransport, code5, relayUrl, DELAY, HASH_EVERY, PROTO };
+const api = { validCmds, deviceSecret, hex32, FRIEND_RE, friendCode, PeerHub, RelayHub, makeHub, HubChannel, Lockstep, PeerTransport, RelayTransport, makeTransport, code5, relayUrl, DELAY, MAX_DELAY, pickDelay, HASH_EVERY, PROTO };
 if (typeof module !== 'undefined') module.exports = api; else root.ArenaNet = api;
 })(this);

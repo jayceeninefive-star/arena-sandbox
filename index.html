@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="layout.css">
 </head><body>
+<div id="splash" aria-hidden="true"><img src="ui3/logo.webp" alt=""><div class="sbar"><i id="splashFill"></i></div><span>Deploying squad…</span></div>
 <div id="game">
   <div id="hud">
     <div class="side enemy"><span id="eCrowns" class="crowns">0</span><span class="lbl">Enemy</span><div class="ebar"><div id="eEnergy"></div></div><span id="eEnergyN" class="en">5</span></div>
@@ -83,6 +84,7 @@
     <div class="olLbl">ROOM CODE</div><button id="olCopy" class="codeChip" aria-label="Copy room code"><span id="olShowCode" class="olCode">-----</span><span class="cpy" id="olCopyLbl">TAP TO COPY</span></button>
     <button class="big" id="olShare">Share invite link</button>
     <div id="olStatus" class="olStatus"></div>
+    <div id="olPre" class="pre hidden"><div class="vs"><b id="preMe">You</b><i>VS</i><b id="preOpp">Opponent</b></div><div class="preLbl">THEIR DECK</div><div id="preDeck" class="preDeck"></div><button class="big cta" id="olReady">Ready</button><div class="preT" id="preT"></div></div>
     <button class="big hidden" id="olRetry">Retry</button>
     <button class="big alt" id="olCancel">Cancel</button>
   </div>

@@ -293,6 +293,7 @@ function drawSpellFx() { const c = ctx, ts = L.ts, b = S.b;
       else if (id === 'keg') { const arc = Math.sin(k * Math.PI) * 2.6, k2 = Math.min(1, k + .03), ang = Math.atan2(-((f.sy + (f.y - f.sy) * k2) - py + (Math.sin(k2 * Math.PI) - Math.sin(k * Math.PI)) * 2.6) * ts, ((f.sx + (f.x - f.sx) * k2) - px) * ts); shadow(px, py, .45); drawPod(px, py + arc, ang); }
       else { const arc = Math.sin(k * Math.PI) * 2.2, k2 = Math.min(1, k + .03), ang = Math.atan2(-((f.sy + (f.y - f.sy) * k2) - py + (Math.sin(k2 * Math.PI) - Math.sin(k * Math.PI)) * 2.2) * ts, ((f.sx + (f.x - f.sx) * k2) - px) * ts); shadow(px, py, .35); drawMissile(px, py + arc, ang); }
     } } }
+const ZONE = {}; ['valid', 'invalid'].forEach(n => { const im = new Image(); im.onload = () => { ZONE[n] = im; }; im.src = `hud/v3/2x/zone/zone_${n}.png`; });
 function ghostOffsets(n) { const out = []; for (let i = 0; i < n; i++) { let ox = 0, oy = 0; // mirrors Battle.deployCard formation
     if (n > 1) { const ring = n > 7 ? (i < 6 ? 0.9 : 1.7) : (n <= 3 ? 0.6 : 0.9); const k = n > 7 ? (i < 6 ? 6 : n - 6) : n; const a = (i % k) / k * Math.PI * 2 + (n > 7 && i >= 6 ? 0.3 : 0); ox = Math.cos(a) * ring; oy = Math.sin(a) * ring; if (n > 7 && i === n - 1) { ox = oy = 0; } }
     out.push([ox, oy]); } return out; }
@@ -300,6 +301,7 @@ function drawGhost(card, p) { const c = ctx, ts = L.ts, u = D.UNITS[card.unit], 
   const ok = S.spawn && S.spawnAny ? true : S.b.canDeployAt(side, card, p.x, p.y), col = ok ? '63,208,224' : '255,90,60', pulse = .5 + .5 * Math.sin(VFX.t * 8);
   if (u.rng) { c.save(); c.globalAlpha = .8; rangeRing(p.x, p.y, u.rng + u.cr, ok ? 'neutral' : 'red'); c.restore(); }
   const im = ART.extra['units/' + card.unit] || null, n = Math.min(card.n || 1, 15);
+  { const g = ZONE[ok ? 'valid' : 'invalid'], R = ts * (1.15 + Math.max(.42, u.cr) + (n > 1 ? .7 : 0)) * (1 + .06 * pulse); if (g) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .75 + .25 * pulse; c.drawImage(g, sx(p.x) - R, sy(p.y) - R * .5, R * 2, R); c.restore(); } } // HUD-v3 placement glow
   for (const [ox, oy] of ghostOffsets(n)) { const x = p.x + ox, y = p.y + oy, r = Math.max(.42, u.cr);
     c.fillStyle = `rgba(${col},${.18 + .12 * pulse})`; c.strokeStyle = `rgba(${col},.9)`; c.lineWidth = Math.max(1.5, ts * .07); c.beginPath(); c.ellipse(sx(x), sy(y), r * ts, r * ts * .46, 0, 0, 7); c.fill(); c.stroke();
     if (im) { const H = Math.max(1.75, r * 3.9) * (u.air ? 1.1 : 1) * UNIT_SCALE * ts * (n > 3 ? .8 : 1), W = H * im.width / im.height; c.globalAlpha = .55; c.drawImage(im, sx(x) - W / 2, sy(y + (u.air ? .55 : 0)) - H * .92, W, H); c.globalAlpha = 1; } }
@@ -470,7 +472,7 @@ const VEHICLE = new Set(['tusker', 'lancer', 'bombcol', 'frostlump', 'fusebones'
 const STY_ON = !!window.ARENA_DEV && (/[?&]sty=1/.test(location.search) || (() => { try { return localStorage.getItem('arena.sty') === '1'; } catch (e) { return false; } })());
 const RBM = Object.assign({}, window.ARENA_RB || {}, STY_ON ? (window.ARENA_RB_STY || {}) : {});
 const rbKey = (m, uid) => (m.sty ? 'rb_sty/' : 'rb/') + uid;
-const RB_BACK = d => d === 'N' || d === 'NE'; // back-view rows are drawn mirrored (the art faces the other way)
+const RB_BACK = (d, m) => !(m && m.sty) && (d === 'N' || d === 'NE'); // painted back-view rows are drawn mirrored (that art faces the other way); stylized @2 sets are authored true to their names
 function rbFrame(e, s, st, m) {
   const A = m.anims; let dir = st.up ? 'N' : 'S';
   if (A.idle.n.SE) { // schema @2: 4 view sets; E/W and the diagonals use the 3/4 turn (flipX comes from st.face)
@@ -493,7 +495,7 @@ function rbFrame(e, s, st, m) {
 }
 function drawDead() { const c = ctx;
   for (const d of VFX.dead) { if (d.rb) { const a = d.rb.anims.death, n = a.n[d.dir], fr = Math.floor(d.t * a.fps); if (fr >= n) continue; const k = L.ts / d.rb.tile, cw = d.rb.cw, ch = d.rb.ch;
-      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (RB_BACK(d.dir) ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw, a.row[d.dir] * ch, cw, ch, -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
+      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (RB_BACK(d.dir, d.rb) ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw, a.row[d.dir] * ch, cw, ch, -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
     const px = sx(d.x), py = sy(d.y + (d.air ? .55 * Math.max(0, 1 - d.t * 2) : 0)) + ctx.canvas.height * 0;
     c.save(); c.globalAlpha = a; c.translate(px, py + d.h * .08); c.scale(d.face, 1); c.rotate(Math.min(1, d.t * 3) * .25); c.drawImage(d.sh, fr * 128, 256, 128, 128, -d.w / 2, -d.h * .903, d.w, d.h); c.restore(); }
   c.globalAlpha = 1; }
@@ -596,13 +598,13 @@ function drawEnt(e) {
     const rbm = RBM[e.uid], rbI = rbm && (ART.extra[rbKey(rbm, e.uid) + (e.side ? '_red' : '_blue')] || ART.extra[rbKey(rbm, e.uid) + '_blue']);
     if (rbI) { const f = rbFrame(e, s, st, rbm), k = ts / rbm.tile * pk, cw = rbm.cw, ch = rbm.ch; st.rb = rbm; st.rbI = rbI; st.rbDir = f.dir;
       { const ma = MUZ()[e.uid], mr = ma && (rbm.sty ? ma.rbs : ma.rb), ar = mr && mr[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
-        if (a) { const mx = a[0] * cw * k * (RB_BACK(f.dir) ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
-      if (RB_BACK(f.dir)) c.scale(-1, 1); // back view art faces the other way
+        if (a) { const mx = a[0] * cw * k * (RB_BACK(f.dir, rbm) ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
+      if (RB_BACK(f.dir, rbm)) c.scale(-1, 1); // back view art faces the other way
       { const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : 0; c.scale(1 + hit * .09 + popSq - step * .6, (1 - hit * .1 - popSq * .8 + step) * breathe); }
-      c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (RB_BACK(f.dir) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
+      c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (RB_BACK(f.dir, rbm) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
       if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, hit) * .55; c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); c.globalCompositeOperation = 'source-over'; }
-      if (RB_BACK(f.dir)) c.scale(-1, 1);
-      { const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99; if (since < .09 && st.mzL) muzzleFlash(c, st.mzL[0], st.mzL[1], cw * k * .9, 1 - since / .09, RB_BACK(f.dir)); }
+      if (RB_BACK(f.dir, rbm)) c.scale(-1, 1);
+      { const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99; if (since < .09 && st.mzL) muzzleFlash(c, st.mzL[0], st.mzL[1], cw * k * .9, 1 - since / .09, RB_BACK(f.dir, rbm)); }
       c.restore(); c.globalAlpha = 1;
       if (e.freeze > 0) { c.fillStyle = 'rgba(160,220,255,.4)'; c.beginPath(); c.ellipse(px, py - ch * k * .35, cw * k * .3, ch * k * .36, 0, 0, 7); c.fill(); }
       if (e.hp < e.maxHp) hpBar(ex, ey + lift + rbm.py / rbm.tile * .82 + .15, Math.max(.8, r * 2), e.hp / e.maxHp, e.side ? '#ff7a45' : '#3fd0e0', false, st.flash > 0);
@@ -718,10 +720,14 @@ function tryPlace(p) {
   return r.ok;
 }
 cv.addEventListener('pointerdown', ev => { S.pointer = local(ev); });
-window.addEventListener('pointermove', ev => { S.pointer = local(ev); if (ev.pointerType === 'mouse' && S.b && !currentCard() && S.showRanges) { const p = S.pointer; const e = inArena(p) ? pickEnt({ x: wx(p.x), y: wy(p.y) }) : null; S.hover = e ? e.id : 0; } if (S.drag) S.drag.moved = true; });
+window.addEventListener('pointermove', ev => { S.pointer = local(ev); if (ev.pointerType === 'mouse' && S.b && !currentCard() && S.showRanges) { const p = S.pointer; const e = inArena(p) ? pickEnt({ x: wx(p.x), y: wy(p.y) }) : null; S.hover = e ? e.id : 0; } if (S.drag) { S.drag.moved = true; dragCard(ev); } });
+// drag ghost: the lifted card follows the finger over the hand; over the board it shrinks away and the canvas preview + glow take over
+function dragCard(ev) { let g = $('dragCard'); if (!ev || !S.drag) { if (g) g.remove(); return; } const c = D.CARD[S.drag.card]; if (!c) return;
+  if (!g || g.dataset.id !== c.id) { if (g) g.remove(); g = cardEl(c, 'dragG'); g.id = 'dragCard'; document.body.appendChild(g); }
+  const over = inArena(local(ev)); g.style.transform = `translate(${ev.clientX}px,${ev.clientY}px) translate(-50%,-70%) rotate(${over ? 0 : -5}deg) scale(${over ? .45 : 1.1})`; g.style.opacity = over ? '0' : '1'; }
 window.addEventListener('pointerup', ev => {
   const p = local(ev);
-  if (S.drag) { const d = S.drag; S.drag = null; if (inArena(p) && d.moved) { S.sel = d.idx; tryPlace(p); } S.pointer = null; return; }
+  if (S.drag) { dragCard(null); const d = S.drag; S.drag = null; if (inArena(p) && d.moved) { S.sel = d.idx; tryPlace(p); } S.pointer = null; return; }
   if (ev.target === cv) { if (currentCard()) tryPlace(p); else if (S.b && inArena(p)) { const e = pickEnt({ x: wx(p.x), y: wy(p.y) }); S.inspect = e && e.id !== S.inspect ? e.id : 0; } }
   S.pointer = null;
 });
@@ -824,14 +830,15 @@ const OL = {
     t.onopen = () => this.chanOpen(t);
     t.onmsg = m => { if (this.tr === t) this.onmsg(m); };
     t.onlost = () => this.chanLost(t);
-    t.onerror = e => { if (this.tr !== t) return; if (this.state === 'lobby') { this.cancel(); $('olMain').classList.remove('hidden'); $('olRoom').classList.add('hidden'); this.err(e); } else banner(e, 2000); };
+    t.onerror = e => { if (this.tr !== t) return; if (/Retry/.test(e) && !this.isHost) { this.status(e); $('olRetry').classList.remove('hidden'); clearTimeout(this.cto); return; } if (this.state === 'lobby') { this.cancel(); $('olMain').classList.remove('hidden'); $('olRoom').classList.add('hidden'); this.err(e); } else banner(e, 2000); };
     t.start(); },
   chanOpen(t) { if (this.tr !== t) return; this.lastHeard = performance.now(); if (this.lostAt) { this.lostAt = 0; this.netUi(); }
-    if (!this.isHost && S.net && !S.b.over) S.net.expectSync(); if (!this.isHost) this.send({ k: 'hello', v: N.PROTO, deck: S.decks[0], resume: !!(S.net && !S.b.over), T: S.net ? S.net.T : 0 }); else if (this.state === 'lobby') this.status('Opponent found. Starting…'); },
-  chanLost(t) { if (this.tr !== t) return; if (this.state === 'lobby') this.status(this.isHost ? 'Opponent left. Waiting for an opponent…' : 'Connection lost. Retrying…'); else if (!this.lostAt && this.state === 'match') { this.lostAt = performance.now(); this.netUi(); } },
+    if (!this.isHost && S.net && !S.b.over) S.net.expectSync(); if (!this.isHost) this.send({ k: 'hello', v: N.PROTO, name: (FR.me && FR.me.name) || '', deck: S.decks[0], resume: !!(S.net && !S.b.over), T: S.net ? S.net.T : 0 }); else if (this.state === 'lobby') this.status('Opponent found. Starting…'); },
+  chanLost(t) { if (this.tr !== t) return; if (this.state === 'ready') { clearInterval(this.preI); $('olPre').classList.add('hidden'); $('olRoom').classList.remove('isPre'); this.state = 'lobby'; } if (this.state === 'lobby') this.status(this.isHost ? 'Opponent left. Waiting for an opponent…' : 'Connection lost. Retrying…'); else if (!this.lostAt && this.state === 'match') { this.lostAt = performance.now(); this.netUi(); } },
   // friend match: the match rides on the friends hub link to that friend
   friendMatch(code, host, deck) { this.cancel(); if (this.tr) this.leave(); this.isHost = host; this.code = 'friend'; this.peerCode = code; this.tr = new N.HubChannel(FR.hub, code); this.state = 'lobby'; this.lastHeard = performance.now(); this.lostAt = 0;
-    if (host) { this.peerDeck = validDecks([deck, D.DEFAULT_DECKS.colossus])[0]; this.begin(); } },
+    if (host) { this.peerDeck = validDecks([deck, D.DEFAULT_DECKS.colossus])[0]; this.rtt = 0; this.probe(() => this.begin()); } },
+  probe(then) { const t = this.tr; let n = 0; const go = () => { if (this.tr !== t || this.state !== 'lobby') return; if (n++ < 4) { this.send({ k: 'ping', ts: performance.now() }); setTimeout(go, 280); } else then(); }; go(); }, // a few pings first, so the input delay fits this link
   send(m) { if (this.tr) this.tr.send(m); },
   onmsg(m) { this.lastHeard = performance.now(); if (this.lostAt) { this.lostAt = 0; this.netUi(); }
     if (m.k === 'ping') { this.send({ k: 'pong', ts: m.ts }); return; }
@@ -839,22 +846,33 @@ const OL = {
     if (m.k === 'hello' && this.isHost) { if (m.v !== N.PROTO) { this.send({ k: 'bye', why: 'version' }); return; }
       if (m.resume && S.net && !S.b.over && this.state === 'match') { S.net.sendSync('reconnect'); return; }
       if (this.state === 'match' && S.net && !S.b.over) return;
-      this.peerDeck = validDecks([m.deck, D.DEFAULT_DECKS.colossus])[0]; this.begin(); return; }
-    if (m.k === 'start' && !this.isHost) { this.start(m.seed, validDecks(m.decks), 1); return; }
+      this.peerDeck = validDecks([m.deck, D.DEFAULT_DECKS.colossus])[0]; this.peerName = String(m.name || '').slice(0, 16); this.sendPre(); this.pre(this.peerDeck); return; }
+    if (m.k === 'pre') { this.peerName = String(m.name || '').slice(0, 16); if (this.state === 'ready') $('preOpp').textContent = this.peerName || 'Opponent'; if (!this.isHost && this.state === 'lobby') { this.sendPre(); this.pre(validDecks([String(m.d1 || '').split(',').concat(String(m.d2 || '').split(',')).filter(Boolean), D.DEFAULT_DECKS.colossus])[0]); } return; }
+    if (m.k === 'rdy') { this.peerReady = true; this.preUi(); if (this.isHost && this.meReady && this.state === 'ready') this.begin(); return; }
+    if (m.k === 'start' && !this.isHost) { this.start(m.seed, validDecks(m.decks), 1, Number.isInteger(m.delay) ? m.delay : ((m.seed & 15) >= N.DELAY ? m.seed & 15 : undefined)); return; }
     if (m.k === 'rematch') { this.peerWants = true; if (this.isHost && this.want) this.begin(); else if (!this.want) { $('resAgain').textContent = 'Accept rematch'; banner('Opponent wants a rematch', 1800); } return; }
     if (m.k === 'bye') { this.peerLeft(); return; }
     if (S.net) { S.net.onMessage(m); if (m.k === 'sync') { evSeen = S.b.events.length; S.handKey = ''; } }
   },
-  begin() { const seed = ((Math.random() * 0x7fffffff) | 0) || 1, decks = [S.decks[0].slice(), this.peerDeck || D.DEFAULT_DECKS.colossus.slice()];
-    this.send({ k: 'start', seed, decks }); this.start(seed, decks, 0); },
-  start(seed, decks, me) { this.state = 'match'; this.want = false; this.peerWants = false; newBattle('online', { seed, decks, me }); evSeen = 0;
-    S.net = new N.Lockstep({ battle: S.b, me, isHost: this.isHost, send: m => this.send(m) }); hideAll(); banner(this.peerCode ? 'Friend match vs ' + FR.nameOf(this.peerCode) : 'Online 1v1 · room ' + this.code, 1600); this.netUi(); },
+  // ready check: both players see the opponent's deck and tap Ready (auto-ready after 10 s); the host starts once both are ready
+  sendPre() { const d = S.decks[0]; this.send({ k: 'pre', name: (FR.me && FR.me.name) || '', d1: d.slice(0, 4).join(','), d2: d.slice(4).join(',') }); },
+  pre(deck) { this.state = 'ready'; this.meReady = false; this.peerReady = false; clearTimeout(this.cto); const box = $('olPre'); box.classList.remove('hidden'); $('olRoom').classList.add('isPre'); $('olRetry').classList.add('hidden'); this.status('');
+    $('preMe').textContent = (FR.me && FR.me.name) || 'You'; $('preOpp').textContent = this.peerName || 'Opponent'; const dk = $('preDeck'); dk.innerHTML = ''; for (const id of deck || []) { const c = D.CARD[id]; if (c) dk.appendChild(cardEl(c, 'mini')); } this.preSeen = dk.children.length;
+    this.preEnd = performance.now() + (/[?&]fastready=1/.test(location.search) && window.ARENA_DEV ? 1500 : 10000); clearInterval(this.preI); this.preI = setInterval(() => this.preUi(), 250); this.preUi(); try { AU.sfx && AU.sfx('ready'); } catch (e) { } },
+  ready() { if (this.state !== 'ready' || this.meReady) return; this.meReady = true; this.send({ k: 'rdy' }); this.preUi(); if (this.isHost && this.peerReady) this.begin(); },
+  preUi() { if (this.state !== 'ready') { clearInterval(this.preI); $('olPre').classList.add('hidden'); $('olRoom').classList.remove('isPre'); return; } const nw = performance.now(); if (nw - (this.pingT || 0) > 500) { this.pingT = nw; this.send({ k: 'ping', ts: nw }); } const left = Math.max(0, Math.ceil((this.preEnd - performance.now()) / 1000));
+    if (!left && !this.meReady) this.ready(); const b = $('olReady'); b.textContent = this.meReady ? (this.peerReady ? 'Starting…' : 'Waiting for opponent…') : `Ready (${left})`; b.disabled = this.meReady; b.classList.toggle('on', this.meReady);
+    $('preT').textContent = this.peerReady ? 'Opponent is ready' : 'Opponent is choosing…'; },
+  begin() { let seed = ((Math.random() * 0x7fffffff) | 0) || 1; const decks = [S.decks[0].slice(), this.peerDeck || D.DEFAULT_DECKS.colossus.slice()];
+    const delay = N.pickDelay(this.rtt); seed = ((seed & ~15) | delay) || 16 + delay; this.send({ k: 'start', seed, decks, delay }); this.start(seed, decks, 0, delay); },
+  start(seed, decks, me, delay) { clearInterval(this.preI); $('olPre').classList.add('hidden'); $('olRoom').classList.remove('isPre'); this.state = 'match'; this.want = false; this.peerWants = false; newBattle('online', { seed, decks, me }); evSeen = 0;
+    S.net = new N.Lockstep({ battle: S.b, me, isHost: this.isHost, delay, send: m => this.send(m) }); hideAll(); banner(this.peerCode ? 'Friend match vs ' + FR.nameOf(this.peerCode) : 'Online 1v1 · room ' + this.code, 1600); this.netUi(); },
   rematch() { if (this.state === 'done') { show('home'); return; } this.want = true; this.send({ k: 'rematch' }); $('resAgain').textContent = 'Waiting for opponent…'; if (this.isHost && this.peerWants) this.begin(); },
   peerLeft() { if (S.net && !S.b.over) { S.b.over = true; S.b.winner = S.me; S.b.endT = S.b.t; S.b.events.push({ t: S.b.t, type: 'end', winner: S.me }); banner('Opponent left the match', 2000); }
     this.state = 'done'; $('resAgain').textContent = 'Opponent left'; this.netUi(); },
   leave() { if (this.tr) { this.send({ k: 'bye' }); const t = this.tr; setTimeout(() => t.close(), 250); } this.tr = null; this.peerCode = null; this.state = 'idle'; S.net = null; this.lostAt = 0;
     if (S.mode === 'online') { S.me = 0; document.body.classList.remove('online'); } this.netUi(); },
-  cancel() { if (this.state === 'lobby') { if (this.tr) this.tr.close(); this.tr = null; this.state = 'idle'; this.peerCode = null; } },
+  cancel() { if (this.state === 'ready') { clearInterval(this.preI); $('olPre').classList.add('hidden'); $('olRoom').classList.remove('isPre'); this.state = 'lobby'; } if (this.state === 'lobby') { if (this.tr) this.tr.close(); this.tr = null; this.state = 'idle'; this.peerCode = null; } },
   pump(dt) { const Ls = S.net, now = performance.now();
     if (this.tr && now - this.pingT > 1000) { this.pingT = now; this.send({ k: 'ping', ts: now }); }
     if (this.tr && this.lastHeard && now - this.lastHeard > 5000 && !this.lostAt && !S.b.over) { this.lostAt = now; this.netUi(); if (this.tr.reconnectNow) this.tr.reconnectNow(); }
@@ -883,6 +901,7 @@ $('olJoinBtn').addEventListener('click', () => OL.join($('olCode').value));
 $('olCode').addEventListener('keydown', e => { if (e.key === 'Enter') OL.join($('olCode').value); });
 $('olCode').addEventListener('input', e => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); if (v !== e.target.value) e.target.value = v; OL.err(''); });
 $('olCancel').addEventListener('click', () => OL.open());
+$('olReady').addEventListener('click', () => OL.ready());
 $('olShare').addEventListener('click', async () => { const url = OL.link(OL.code), text = `Join my Arena 1v1 · room code ${OL.code}`;
   try { if (navigator.share) { await navigator.share(url ? { title: 'Arena 1v1', text, url } : { title: 'Arena 1v1', text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url ? text + '\n' + url : text); banner('Invite copied', 1200); } catch (e) { banner('Code: ' + OL.code, 2000); } });
@@ -972,7 +991,7 @@ function handleHash() { const r = roomFromHash(), f = friendFromHash();
 function roomFromHash() { const m = /room=([A-Za-z0-9]{5})/.exec(location.hash || ''); return m ? m[1].toUpperCase() : ''; }
 window.addEventListener('hashchange', handleHash);
 // decks
-function renderDecks() {
+function renderDecks() { deckDragInit();
   $('deckTitle').textContent = S.deckSide ? 'AI deck' : 'Your deck';
   [...$('deckSide').children].forEach(x => x.classList.toggle('on', +x.dataset.side === S.deckSide));
   const deck = S.decks[S.deckSide];
@@ -983,6 +1002,23 @@ function renderDecks() {
   D.CARDS.forEach(c => { const el = cardEl(c, deck.includes(c.id) ? 'on' : ''); el.addEventListener('click', () => { info(c); if (deck.includes(c.id)) return; if (deck.length >= 8) { banner('Deck full: tap a deck card to remove', 900); return; } deck.push(c.id); saveDecks(); }); all.appendChild(el); });
   const ps = $('presetSel'); if (!ps.options.length) ps.innerHTML = Object.keys(D.DEFAULT_DECKS).map(k => `<option>${k}</option>`).join('');
 }
+// Decks: drag a collection card onto a deck card to swap it in, or drag deck cards to reorder (tap still adds/removes)
+const DKD = { src: null }; if (window.ARENA_DEV) window.__DKD = DKD;
+function deckDragInit() { const root = $('decks'); if (!root || root._dk) return; root._dk = true;
+  root.addEventListener('pointerdown', ev => { const el = ev.target.closest('.card'); if (!el || !(el.parentElement.id === 'deckCur' || el.parentElement.id === 'deckAll')) return; DKD.src = { el, id: el.dataset.id, fromDeck: el.parentElement.id === 'deckCur', x: ev.clientX, y: ev.clientY, moved: false }; if (ev.pointerType === 'mouse') ev.preventDefault(); try { el.setPointerCapture(ev.pointerId); } catch (e) { } });
+  root.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('#deckCur,#deckAll')) ev.preventDefault(); }); // native image drag would cancel the pointer stream
+  window.addEventListener('pointermove', ev => { const d = DKD.src; if (!d) return; if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 10) return;
+    if (!d.moved) { d.moved = true; const r = d.el.getBoundingClientRect(); d.g = d.el.cloneNode(true); d.g.classList.add('dkGhost'); d.g.style.width = r.width + 'px'; d.g.style.height = r.height + 'px'; document.body.appendChild(d.g); d.el.classList.add('dkSrc'); d.w = r.width; d.h = r.height; try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
+    d.g.style.transform = `translate(${ev.clientX - d.w / 2}px,${ev.clientY - d.h * .6}px) rotate(-4deg) scale(1.08)`;
+    const t = document.elementFromPoint(ev.clientX, ev.clientY), tc = t && t.closest && t.closest('#deckCur .card'); document.querySelectorAll('#deckCur .card.dkOver').forEach(x => x !== tc && x.classList.remove('dkOver')); if (tc && tc !== d.el) tc.classList.add('dkOver'); }, { passive: true });
+  const end = ev => { const d = DKD.src; DKD.src = null; if (!d || !d.moved) return; d.g.remove(); d.el.classList.remove('dkSrc'); document.querySelectorAll('.dkOver').forEach(x => x.classList.remove('dkOver')); DKD.justDragged = performance.now();
+    const t = ev.type === 'pointerup' && document.elementFromPoint(ev.clientX, ev.clientY), tc = t && t.closest && t.closest('#deckCur .card'); const deck = S.decks[S.deckSide]; if (!tc || tc === d.el) return;
+    const ti = deck.indexOf(tc.dataset.id); if (ti < 0) return;
+    if (d.fromDeck) { const si = deck.indexOf(d.id); if (si < 0) return; [deck[si], deck[ti]] = [deck[ti], deck[si]]; }
+    else { if (deck.includes(d.id)) { banner('Already in your deck', 800); return; } deck[ti] = d.id; banner(D.CARD[d.id].name + ' swapped in', 800); }
+    try { AU.click && AU.click(); } catch (e) { } saveDecks(); };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  root.addEventListener('click', ev => { if (DKD.justDragged && performance.now() - DKD.justDragged < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true); }
 function saveDecks() { store.set('decks', S.decks); renderDecks(); if (S.b) S.b.setDeck(S.deckSide, S.decks[S.deckSide]), S.handKey = ''; }
 $('deckSide').addEventListener('click', e => { const v = e.target.dataset.side; if (v === undefined) return; S.deckSide = +v; renderDecks(); });
 $('presetLoad').addEventListener('click', () => { S.decks[S.deckSide] = D.DEFAULT_DECKS[$('presetSel').value].slice(); saveDecks(); });
@@ -997,7 +1033,9 @@ $('licFonts').addEventListener('click', () => { const pre = $('licText'); if (!p
 // ---------- boot
 window.addEventListener('resize', () => { resize(); handScale(); });
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { resize(); handScale(); });
-ART.probe(() => { S.handKey = ''; });
+{ const sp = $('splash'), fill = $('splashFill'), off = () => { if (sp && !sp.classList.contains('out')) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }; // loading splash: art progress, never blocks more than 6 s
+  ART.onProgress = (d, t) => { if (fill) fill.style.width = Math.round(100 * d / Math.max(1, t)) + '%'; }; setTimeout(off, 6000);
+  ART.probe(() => { S.handKey = ''; if (fill) fill.style.width = '100%'; setTimeout(off, 150); }); }
 newBattle('match'); S.b.opts.noClock = true; S.b.opts.noEnd = true; S.aiOn = true; S.ai.setLevel(2); S.demo = new A.AI(S.b, 0, 2); // AI-vs-AI skirmish behind the home screen
 document.body.classList.toggle('fxLow', S.effects === 'low'); resize(); requestAnimationFrame(frame);
 if (document.fonts && document.fonts.load) ['700 16px "Chakra Petch"', '700 16px "Barlow Condensed"', '600 16px "Barlow Condensed"'].forEach(f => document.fonts.load(f).catch(() => { }));
