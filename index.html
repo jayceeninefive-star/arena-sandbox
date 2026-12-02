@@ -1,0 +1,123 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Arena</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="description" content="Arena: real-time 1v1 card battles. Play online with a room code or against the AI.">
+<meta name="theme-color" content="#0f1418">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Arena">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="hud/tokens.css">
+<link rel="stylesheet" href="hud/hud_sprites.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="game">
+  <div id="hud">
+    <div class="side enemy"><span id="eCrowns" class="crowns">0</span><span class="lbl">Enemy</span><div class="ebar"><div id="eEnergy"></div></div><span id="eEnergyN" class="en">5</span></div>
+    <div id="clock"><div id="time">3:00</div><div id="mult"></div></div>
+    <div class="side you"><span id="yCrowns" class="crowns">0</span><span class="lbl">You</span></div>
+    <button id="btnSound" class="icon" title="Sound on/off">&#128266;</button>
+    <span id="netInfo" class="net hidden"></span>
+    <button id="btnMenu" class="icon" title="Menu">&#9776;</button>
+  </div>
+  <canvas id="cv"></canvas>
+  <div id="banner"></div>
+  <div id="bottom">
+    <div id="next"><span class="hud-s hud-card-next-tag"></span><div id="nextCard"></div></div>
+    <div id="hand"></div>
+    <div id="energyRow" class="supply" role="meter" aria-label="Supply"><span id="energyN"><span id="supBadge" class="hud-s hud-supply-badge-5"></span><span id="energyNum" class="hud-vh">5</span></span><div id="energyBar"><div id="supCells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  </div>
+  <div id="netOverlay" class="hidden"><div class="netBox"><b>Connection lost</b><span>Reconnecting to your opponent… the match resumes where it stopped.</span><button id="netLeave" class="big alt">Leave match</button></div></div>
+</div>
+
+<div id="home" class="screen">
+  <div class="brand"><div class="logo"></div><div class="kicker">COMBAT ZONE · v1.4</div><h1>Arena</h1><p>Real-time 1v1 card battles</p></div>
+  <div class="homeBtns">
+    <button class="big primary" data-go="online">Play Online 1v1<small>Room code or invite link</small></button>
+    <button class="big alt2" data-go="match">Battle vs AI</button>
+    <div class="homeRow"><button class="big alt" data-go="decks">Decks</button><button class="big alt" data-go="settings">Settings</button><button class="big alt" data-go="about">About</button></div>
+  </div>
+</div>
+
+<div id="decks" class="screen hidden">
+  <div class="dhead"><b id="deckTitle">Your deck</b><button class="x" data-close="decks">&times;</button></div>
+  <div class="row seg" id="deckSide"><button data-side="0" class="on">Your deck</button><button data-side="1">AI deck</button></div>
+  <div class="row"><select id="presetSel"></select><button id="presetLoad">Load preset</button></div>
+  <div id="deckCur" class="grid deck"></div>
+  <div class="row"><span id="deckAvg"></span></div>
+  <div id="deckAll" class="grid"></div>
+  <div id="cardInfo" class="info"></div>
+</div>
+
+<div id="online" class="screen hidden">
+  <div class="dhead"><b>Online 1v1</b><button class="x" data-close="online">&times;</button></div>
+  <div id="olMain" class="olBox">
+    <div class="meCard"><div><span class="olLbl">YOU</span><b id="meName">-</b><button id="meEdit" class="frb x2" aria-label="Edit name">✎</button></div><div class="meCodeRow"><span class="olLbl">FRIEND CODE</span><span id="meCode" class="meCode">------</span><button id="meShare" class="frb ok">Share</button></div></div>
+    <div class="olHead">Friends <span id="frState" class="frState"></span></div>
+    <div id="frList" class="frList"></div>
+    <div id="frOut" class="olStatus"></div>
+    <div class="olJoin"><input id="frCode" maxlength="6" placeholder="FRIEND CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Friend code"><button class="big alt" id="frAdd">Add</button></div>
+    <div id="frErr" class="olErr"></div>
+    <div class="olHead">Room code</div>
+    <button class="big primary" id="olCreate">Create room</button>
+    <div class="olJoin"><input id="olCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-label="Room code"><button class="big" id="olJoinBtn">Join</button></div>
+    <div id="olErr" class="olErr"></div>
+    <p class="muted">You play with your deck from Decks and always see your own side at the bottom. No account needed: your name and friend list stay on this device.</p>
+  </div>
+  <div id="olRoom" class="olBox hidden">
+    <div class="olLbl">ROOM CODE</div><div id="olShowCode" class="olCode">-----</div>
+    <button class="big" id="olShare">Share invite link</button>
+    <div id="olStatus" class="olStatus"></div>
+    <button class="big alt" id="olCancel">Cancel</button>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="dhead"><b>Settings</b><button class="x" data-close="settings">&times;</button></div>
+  <h3>Audio &amp; feel</h3>
+  <div class="opts"><button id="optSound" class="chip">Sound</button><button id="optMusic" class="chip">Music</button><button id="optHaptics" class="chip">Haptics</button></div>
+  <h3>AI difficulty</h3>
+  <div class="row seg" id="aiSeg"><button data-lv="1">1</button><button data-lv="2">2</button><button data-lv="3">3</button><button data-lv="4">4</button><button data-lv="5">5</button></div>
+  <p class="muted">1 is relaxed, 5 reacts fast and counters well.</p>
+  <h3>Effects</h3>
+  <div class="row seg" id="fxSeg"><button data-fx="high">High</button><button data-fx="low">Low</button></div>
+  <p class="muted">Low turns off lighting, glow and extra smoke for older phones.</p>
+</div>
+
+<div id="about" class="screen hidden">
+  <div class="dhead"><b>About</b><button class="x" data-close="about">&times;</button></div>
+  <div class="brand"><div class="logo"></div><h1>Arena</h1><p>Version 1.4 · Combat Zone</p></div>
+  <p><b>Created by xKronosYT</b></p>
+  <h3>Licences</h3>
+  <p class="muted">Art, HUD, sound and music: original work by xKronosYT / xKronos. Fonts: Chakra Petch (&copy; 2018 The Chakra Petch Project Authors) and Barlow Condensed (&copy; 2017 The Barlow Project Authors), both under the SIL Open Font License 1.1.</p>
+  <div class="row"><button id="licFonts">Show font licence</button></div><pre id="licText" class="lic hidden"></pre>
+  <p class="muted">Online play uses a direct peer-to-peer connection (PeerJS, MIT licence) or the Arena relay; only your deploy commands are sent, nothing is stored.</p>
+  <p class="muted">An independent real-time lane battle game. All names, art and code are original. Not affiliated with or endorsed by any game publisher.</p>
+  <p class="muted">Rules: 18&times;32 arena, river with two bridges, 3 towers a side, 3:00 match + 2:00 sudden-death overtime, supply 1 per 2.8s (2x in the last minute and overtime, 3x in the last overtime minute), max 10, 4-card hand from an 8-card deck. Stats use tournament level 11.</p>
+</div>
+
+<div id="profile" class="modal hidden"><div class="netBox"><b>Choose your call sign</b><span>Friends see this name. It stays on this device.</span><input id="pfName" maxlength="16" placeholder="Call sign" autocomplete="off" spellcheck="false" aria-label="Call sign"><div id="pfErr" class="olErr"></div><button id="pfGo" class="big primary">Continue</button></div></div>
+<div id="invite" class="modal hidden"><div class="netBox"><b>Match invite</b><span id="invText"></span><div class="homeRow"><button id="invYes" class="big primary">Accept</button><button id="invNo" class="big alt">Decline</button></div></div></div>
+
+<div id="result" class="screen hidden"><div class="resPanel"><div id="resTag" class="resTag"></div><h1 id="resTitle"></h1><div id="resCrowns" class="resCrowns"></div><p id="resSub"></p><button class="big" id="resAgain">Play again</button><button class="big alt" id="resHome">Home</button></div></div>
+
+<script src="js/env.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ai.js"></script>
+<script src="art/manifest.js"></script>
+<script src="art/rb/meta.js"></script>
+<script src="art/muzzle.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pwa.js"></script>
+</body></html>

@@ -1,0 +1,119 @@
+/* Arena Sandbox HUD v2 — CSS variables for the WebView. Created by xKronosYT. All names/copy EXAMPLE. */
+@font-face{font-family:'Chakra Petch';font-weight:700;src:url('fonts/chakra_petch_bold.ttf') format('truetype');font-display:block}
+@font-face{font-family:'Chakra Petch';font-weight:600;src:url('fonts/chakra_petch_semibold.ttf') format('truetype');font-display:block}
+@font-face{font-family:'Barlow Condensed';font-weight:500;src:url('fonts/barlow_condensed_medium.ttf') format('truetype');font-display:block}
+@font-face{font-family:'Barlow Condensed';font-weight:600;src:url('fonts/barlow_condensed_semibold.ttf') format('truetype');font-display:block}
+@font-face{font-family:'Barlow Condensed';font-weight:700;src:url('fonts/barlow_condensed_bold.ttf') format('truetype');font-display:block}
+:root{
+  --hud-void:#0A0D11;
+  --hud-g900:#10151A;
+  --hud-g800:#161C22;
+  --hud-g700:#1D252D;
+  --hud-g600:#26303A;
+  --hud-g500:#323E4A;
+  --hud-g400:#46525F;
+  --hud-g300:#6B7885;
+  --hud-g200:#A3AEB9;
+  --hud-g100:#CDD5DC;
+  --hud-white:#EEF3F7;
+  --hud-teal:#27D3C3;
+  --hud-teal-dark:#0F8F86;
+  --hud-teal-light:#A2F4EB;
+  --hud-teal-deep:#0C3A38;
+  --hud-orange:#FF8A1E;
+  --hud-orange-dark:#C4610A;
+  --hud-orange-light:#FFC285;
+  --hud-orange-deep:#3D2208;
+  --hud-blue:#3C8CFF;
+  --hud-blue-light:#8FBEFF;
+  --hud-blue-dark:#1D55B5;
+  --hud-red:#F03A4F;
+  --hud-red-light:#FF8F9C;
+  --hud-red-dark:#A21C2E;
+  --hud-standard:#8D9AA6;
+  --hud-standard-dark:#56626D;
+  --hud-standard-light:#C6CED6;
+  --hud-advanced:#5FBF6A;
+  --hud-advanced-dark:#357F40;
+  --hud-advanced-light:#AEE5B3;
+  --hud-elite:#9A86FF;
+  --hud-elite-dark:#5F49D3;
+  --hud-elite-light:#D2C8FF;
+  --hud-prototype:#F2C94C;
+  --hud-prototype-dark:#B08417;
+  --hud-prototype-light:#FBE7A6;
+  --hud-bg-app:var(--hud-g900);
+  --hud-bg-surface:var(--hud-g800);
+  --hud-bg-surface2:var(--hud-g700);
+  --hud-bg-raised:var(--hud-g600);
+  --hud-bg-void:var(--hud-void);
+  --hud-line-subtle:var(--hud-g500);
+  --hud-line-strong:var(--hud-g400);
+  --hud-text-primary:var(--hud-white);
+  --hud-text-secondary:var(--hud-g200);
+  --hud-text-onTeal:var(--hud-void);
+  --hud-text-onOrange:var(--hud-void);
+  --hud-accent-info:var(--hud-teal);
+  --hud-accent-info-light:var(--hud-teal-light);
+  --hud-accent-info-dark:var(--hud-teal-dark);
+  --hud-accent-action:var(--hud-orange);
+  --hud-accent-action-light:var(--hud-orange-light);
+  --hud-accent-action-dark:var(--hud-orange-dark);
+  --hud-team-blue:var(--hud-blue);
+  --hud-team-blue-light:var(--hud-blue-light);
+  --hud-team-blue-dark:var(--hud-blue-dark);
+  --hud-team-red:var(--hud-red);
+  --hud-team-red-light:var(--hud-red-light);
+  --hud-team-red-dark:var(--hud-red-dark);
+  --hud-tier-standard:#8D9AA6;
+  --hud-tier-standard-dark:#56626D;
+  --hud-tier-veteran:#5FBF6A;
+  --hud-tier-veteran-dark:#357F40;
+  --hud-tier-specops:#9A86FF;
+  --hud-tier-specops-dark:#5F49D3;
+  --hud-tier-prototype:#F2C94C;
+  --hud-tier-prototype-dark:#B08417;
+  --hud-font-display:'Chakra Petch',system-ui,sans-serif;
+  --hud-font-body:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --hud-touch:48px;
+  --hud-cut-s:4px;
+  --hud-cut:7px;
+  --hud-cut-l:12px;
+  --hud-sp-1:4px;--hud-sp-2:8px;--hud-sp-3:12px;--hud-sp-4:16px;--hud-sp-5:24px;--hud-sp-6:32px;
+  --hud-dur-card:110ms;--hud-dur-open:200ms;--hud-dur-close:160ms;--hud-dur-toggle:120ms;--hud-ease:cubic-bezier(.2,.8,.2,1);
+  --hud-shadow-drop:0 2px 0 rgba(10,13,17,.6);--hud-glow-armed:0 0 8px rgba(255,138,30,.85);
+  --hud-supply-cells:10;--hud-cell-w:24px;--hud-cell-h:19px;--hud-cell-skew:-11deg;
+  --hud-cost-badge-x:40.67px;--hud-cost-badge-y:70px;--hud-cost-badge-w:28px;--hud-cost-badge-h:28px;--hud-cost-badge-cx:54.67px;--hud-cost-badge-cy:84px;
+  --hud-cost-badge-canvas-x:50.67px;--hud-cost-badge-canvas-y:80px;--hud-sheet-h:245px;
+}
+@media (prefers-reduced-motion:reduce){:root{--hud-dur-card:0ms;--hud-dur-open:0ms;--hud-dur-close:0ms;--hud-dur-toggle:0ms}}
+
+/* ---- angled cut-corner helper: add .hud-cut and (optionally) --c:<px> ---- */
+.hud-cut{--c:var(--hud-cut);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.hud-cut-tr{--c:12px;clip-path:polygon(0 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,0 100%)}
+
+/* ---- CSS-only fallback components (the PNG/atlas sprites are the primary art) ---- */
+.hud-text{font-family:var(--hud-font-body);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--hud-text-primary)}
+.hud-num{font-family:var(--hud-font-display);font-weight:700;color:var(--hud-text-primary)}
+.hud-btn{--c:7px;min-height:var(--hud-touch);min-width:var(--hud-touch);padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;color:var(--hud-text-primary);font:700 16px/1 var(--hud-font-body);letter-spacing:.06em;text-transform:uppercase;background:linear-gradient(var(--hud-g600),var(--hud-g700));box-shadow:inset 0 0 0 1.5px var(--hud-g400);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c));transition:transform var(--hud-dur-toggle) var(--hud-ease)}
+.hud-btn:active{transform:translateY(1px)}
+.hud-btn--primary{background:linear-gradient(var(--hud-teal),var(--hud-teal-dark));color:var(--hud-void);box-shadow:inset 0 0 0 1.5px var(--hud-teal-light)}
+.hud-btn--action{background:linear-gradient(var(--hud-orange),var(--hud-orange-dark));color:var(--hud-void);box-shadow:inset 0 0 0 1.5px var(--hud-orange-light)}
+.hud-supply{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 6px;background:linear-gradient(var(--hud-g700),var(--hud-g900))}
+.hud-supply__badge{--c:6px;width:36px;height:36px;display:grid;place-items:center;background:var(--hud-void);color:var(--hud-white);font:700 20px/1 var(--hud-font-display);box-shadow:inset 0 0 0 2px var(--hud-teal);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.hud-supply__cells{display:flex;gap:4px;flex:1}
+.hud-supply__cell{flex:1;height:var(--hud-cell-h);transform:skewX(var(--hud-cell-skew));background:var(--hud-g800);box-shadow:inset 0 0 0 1.5px var(--hud-void);position:relative;overflow:hidden}
+.hud-supply__cell>i{position:absolute;inset:0 auto 0 0;width:var(--fill,0%);background:linear-gradient(var(--hud-teal-light),var(--hud-teal) 30%,var(--hud-teal-dark))}
+.hud-supply__cell.is-full>i{--fill:100%}
+.hud-supply__cell.is-filling>i{border-right:2px solid var(--hud-orange-light)}
+.hud-hp{height:10px;background:var(--hud-void);box-shadow:inset 0 0 0 1.5px var(--hud-g500);position:relative}
+.hud-hp>i{position:absolute;inset:3px auto 3px 3px;width:calc((100% - 6px)*var(--hp,1));background:var(--hud-blue)}
+.hud-hp--red>i{background:var(--hud-red)}
+.hud-hp.is-low{box-shadow:inset 0 0 0 1.5px var(--hud-orange)}
+.hud-toggle{width:56px;height:32px;position:relative;background:var(--hud-g800);box-shadow:inset 0 0 0 1.5px var(--hud-g400);--c:7px;clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+.hud-toggle::after{content:'–';position:absolute;top:4px;left:4px;width:21px;height:24px;background:var(--hud-g300);color:var(--hud-void);font:700 14px/24px var(--hud-font-display);text-align:center;transition:transform var(--hud-dur-toggle) var(--hud-ease)}
+.hud-toggle.is-on{background:linear-gradient(var(--hud-teal-dark),var(--hud-teal-deep));box-shadow:inset 0 0 0 1.5px var(--hud-teal)}
+.hud-toggle.is-on::after{content:'✓';background:var(--hud-white);transform:translateX(27px)}
+.hud-card.is-selected{filter:drop-shadow(var(--hud-glow-armed));transform:translateY(-5px)}
+.hud-card.is-disabled{filter:grayscale(1) brightness(.7)}
+.hud-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
