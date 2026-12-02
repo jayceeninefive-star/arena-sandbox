@@ -78,11 +78,15 @@ function deviceSecret() { const K = 'arena.deviceSecret.v1'; let s = null; try {
 function code5() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; const r = new Uint32Array(5); (root.crypto || {}).getRandomValues ? root.crypto.getRandomValues(r) : r.forEach((_, i) => r[i] = Math.random() * 1e9); for (let i = 0; i < 5; i++) s += A[r[i] % A.length]; return s; }
 const PEER_PREFIX = 'arenasbx-v1-';
 
+// several public STUN servers (Google, Cloudflare, Twilio global) so more home/mobile NATs find a direct route; keeps PeerJS's public TURN
+// (eu-0/us-0.turn.peerjs.com, its published shared credentials, no sign-up) as the relay of last resort
+const ICE_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan', iceCandidatePoolSize: 2 };
 class PeerTransport { // zero-server fallback: public PeerJS signalling (0.peerjs.com) + WebRTC data channel (STUN/TURN from PeerJS defaults)
   constructor(code, isHost) { this.code = code; this.isHost = isHost; this.kind = 'p2p'; this.conn = null; this.dead = false; }
   start() {
     const P = root.Peer; if (!P) { setTimeout(() => this.onerror && this.onerror('PeerJS missing'), 0); return; }
-    const opts = Object.assign({ debug: 0 }, root.ARENA_PEER_OPTS || {});
+    const opts = Object.assign({ debug: 0, config: ICE_CFG }, root.ARENA_PEER_OPTS || {});
     this.peer = this.isHost ? new P(PEER_PREFIX + this.code, opts) : new P(undefined, opts);
     this.peer.on('open', () => { if (this.isHost) { this.onready && this.onready(); } else this.dial(); });
     this.peer.on('connection', c => { if (!this.isHost) return; if (this.conn && this.conn.open && this.conn !== c) { try { c.close(); } catch (e) { } return; } this.bind(c); }); // a live opponent is never evicted (Cyber M5)
@@ -136,7 +140,7 @@ class PeerHub {
   constructor() { this.kind = 'p2p'; this.conns = new Map(); this.watching = new Set(); this.dead = false; this.state = 'off'; this.dialT = new Map(); }
   setState(s) { if (this.state !== s) { this.state = s; this.onstate && this.onstate(s); } }
   start(me) { this.me = me; const P = root.Peer; if (!P) { this.setState('error'); return; }
-    const opts = Object.assign({ debug: 0 }, root.ARENA_PEER_OPTS || {});
+    const opts = Object.assign({ debug: 0, config: ICE_CFG }, root.ARENA_PEER_OPTS || {});
     this.peer = new P(PEER_PREFIX + 'u-' + me, opts); this.setState('connecting');
     this.peer.on('open', () => { this.setState('on'); this.dialAll(); });
     this.peer.on('connection', c => this.bind(c, false));
