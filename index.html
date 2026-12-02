@@ -4,7 +4,11 @@
 <title>Arena</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Arena: real-time 1v1 card battles. Play online with a room code or against the AI.">
-<meta name="theme-color" content="#0f1418">
+<meta name="theme-color" content="#10151A">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Arena"><meta property="og:title" content="Arena · 1v1 card battles">
+<meta property="og:description" content="Deploy your squad. Hold the line. Real-time 1v1 battles with friends, right in your browser.">
+<meta property="og:url" content="https://jayceeninefive-star.github.io/arena-sandbox/"><meta property="og:image" content="https://jayceeninefive-star.github.io/arena-sandbox/ui3/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Arena · 1v1 card battles"><meta name="twitter:image" content="https://jayceeninefive-star.github.io/arena-sandbox/ui3/og.jpg">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -37,11 +41,13 @@
 </div>
 
 <div id="home" class="screen">
-  <div class="brand"><div class="logo"></div><div class="kicker">COMBAT ZONE · v1.4</div><h1>Arena</h1><p>Real-time 1v1 card battles</p></div>
+  <div class="lobby" aria-hidden="true"><div class="layer sky"></div><div class="layer far"></div><div class="dust"></div><div class="layer near"></div><div class="lobbyShade"></div></div>
+  <div class="brand"><img class="wordmark" src="ui3/logo.webp" alt="Arena" width="1024" height="337"><div class="kicker">Deploy your squad. Hold the line.</div></div>
   <div class="homeBtns">
-    <button class="big primary" data-go="online">Play Online 1v1<small>Room code or invite link</small></button>
+    <button class="big primary cta" data-go="online"><span class="ctaShine"></span>Play Online<small>1v1 with a friend · room code or link</small></button>
     <button class="big alt2" data-go="match">Battle vs AI</button>
-    <div class="homeRow"><button class="big alt" data-go="decks">Decks</button><button class="big alt" data-go="settings">Settings</button><button class="big alt" data-go="about">About</button></div>
+    <div class="homeRow"><button class="big alt" data-go="decks">Decks</button><button class="big alt" data-go="online">Friends</button><button class="big alt" data-go="settings">Settings</button></div>
+    <button class="linkBtn" data-go="about">About · v1.4</button>
   </div>
 </div>
 
@@ -105,7 +111,7 @@
 <div id="profile" class="modal hidden"><div class="netBox"><b>Choose your call sign</b><span>Friends see this name. It stays on this device.</span><input id="pfName" maxlength="16" placeholder="Call sign" autocomplete="off" spellcheck="false" aria-label="Call sign"><div id="pfErr" class="olErr"></div><button id="pfGo" class="big primary">Continue</button></div></div>
 <div id="invite" class="modal hidden"><div class="netBox"><b>Match invite</b><span id="invText"></span><div class="homeRow"><button id="invYes" class="big primary">Accept</button><button id="invNo" class="big alt">Decline</button></div></div></div>
 
-<div id="result" class="screen hidden"><div class="resPanel"><div id="resTag" class="resTag"></div><h1 id="resTitle"></h1><div id="resCrowns" class="resCrowns"></div><p id="resSub"></p><button class="big" id="resAgain">Play again</button><button class="big alt" id="resHome">Home</button></div></div>
+<div id="result" class="screen hidden"><div class="resRays" aria-hidden="true"></div><div class="resPanel"><img class="resBanner" id="resBanner" alt=""><div id="resTag" class="resTag"></div><h1 id="resTitle"></h1><div id="resCrowns" class="resCrowns"></div><p id="resSub"></p><button class="big" id="resAgain">Play again</button><button class="big alt" id="resHome">Home</button></div></div>
 
 <script src="js/env.js"></script>
 <script src="js/cards.js"></script>

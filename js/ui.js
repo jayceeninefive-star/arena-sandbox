@@ -682,6 +682,7 @@ window.addEventListener('pointerup', ev => {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S.demo && !S.net && !$('home').classList.contains('hidden')) { requestAnimationFrame(frame); return; } // the lobby art covers the board: don't simulate/draw the background skirmish
   if (S.fxFrozen) { if (S.b) withView(() => { draw(); drawMuzzleDebug(); hud(); }); requestAnimationFrame(frame); return; }
   if (S.net) { OL.pump(dt); if (VFX.hitstop > 0) VFX.hitstop -= dt; }
   else if (VFX.hitstop > 0) VFX.hitstop -= dt; else if (S.b && !S.b.over) { S.acc += dt * S.speed; let n = 0; while (S.acc >= E.DT && n < 12) { tick(); S.acc -= E.DT; n++; } if (n === 12) S.acc = 0; }
@@ -711,10 +712,12 @@ function checkEvents() {
   if (b.over && !S.resultShown) { S.resultShown = true; const w = b.winner; AU.duck(4); clearTimeout(S.resT); cv.classList.add('ending'); $('result').classList.toggle('win', w === 0); $('result').classList.toggle('lose', w === 1);
     S.resT = setTimeout(() => { const p = b.players; const R = $('result'); R.classList.toggle('win', w === 0); R.classList.toggle('lose', w === 1);
       $('resAgain').textContent = S.mode === 'online' ? 'Rematch' : 'Play again'; $('resTag').textContent = w === 0 ? 'MISSION COMPLETE' : w === 1 ? 'MISSION FAILED' : 'STALEMATE'; $('resTitle').textContent = w === 0 ? 'Victory' : w === 1 ? 'Defeat' : 'Draw';
+      $('resBanner').src = w === 0 ? 'ui3/banner_victory.webp' : w === 1 ? 'ui3/banner_defeat.webp' : ''; if (w !== 0 && w !== 1) $('resBanner').removeAttribute('src');
+      { const mine = b.events.filter(e => e.type === 'play' && e.side === 0).length, secs = Math.round(b.t || 0); S.resStats = `<div><b>${mine}</b>cards played</div><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b>match time</div><div><b>${p[0].crowns}–${p[1].crowns}</b>crowns</div>`; }
       $('resCrowns').innerHTML = [0, 1, 2].map(i => `<span class="cr ${i < p[0].crowns ? 'on' : ''}" style="animation-delay:${.25 + i * .18}s"></span>`).join('');
       const left = s2 => b.towers[s2].reduce((q, t) => q + Math.max(0, Math.round(t.dead ? 0 : t.hp)), 0);
       $('resSub').innerHTML = `Crowns <b>${p[0].crowns}</b> – <b>${p[1].crowns}</b><br><span class="muted">Your bunker HP left ${left(0)} · enemy ${left(1)}</span>`;
-      show('result'); sfx(w === 0 ? 'victory' : 'defeat', { vol: 1, force: true }); buzz(w === 0 ? 2 : 1); AU.music(null); }, 1300); }
+      { let st = $('resStats'); if (!st) { st = document.createElement('div'); st.id = 'resStats'; st.className = 'resStats'; $('resSub').after(st); } st.innerHTML = S.resStats; } show('result'); sfx(w === 0 ? 'victory' : 'defeat', { vol: 1, force: true }); buzz(w === 0 ? 2 : 1); AU.music(null); }, 1300); }
 }
 // ---------- screens
 function show(id) { ['home', 'decks', 'online', 'settings', 'about', 'result'].forEach(s => $(s).classList.toggle('hidden', s !== id)); if (id === 'home') AU.music('menu_loop'); else if (id === 'none') AU.music('battle_loop'); syncAudioUi(); }
@@ -743,7 +746,7 @@ $('resHome').addEventListener('click', () => { if (S.mode === 'online') OL.leave
 function handScale() { const k = Math.max(.6, Math.min(1.06, (window.innerWidth - 104) / 4 / 72)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
 handScale();
 // ---------- settings
-function syncSettings() { [...$('aiSeg').children].forEach(x => x.classList.toggle('on', +x.dataset.lv === S.aiLevel)); [...$('fxSeg').children].forEach(x => x.classList.toggle('on', x.dataset.fx === (S.effects || 'high'))); syncAudioUi(); }
+function syncSettings() { document.body.classList.toggle('fxLow', S.effects === 'low'); [...$('aiSeg').children].forEach(x => x.classList.toggle('on', +x.dataset.lv === S.aiLevel)); [...$('fxSeg').children].forEach(x => x.classList.toggle('on', x.dataset.fx === (S.effects || 'high'))); syncAudioUi(); }
 $('fxSeg').addEventListener('click', e => { const v = e.target.dataset.fx; if (!v) return; S.effects = v; store.set('effects', v); LIGHT = null; syncSettings(); });
 $('aiSeg').addEventListener('click', e => { const v = e.target.dataset.lv; if (!v) return; S.aiLevel = +v; store.set('aiLevel', S.aiLevel); if (S.ai && !S.demo) S.ai.setLevel(S.aiLevel); syncSettings(); });
 // ---------- online 1v1 (lockstep: see js/net.js)
@@ -932,7 +935,7 @@ window.addEventListener('resize', () => { resize(); handScale(); });
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { resize(); handScale(); });
 ART.probe(() => { S.handKey = ''; });
 newBattle('match'); S.b.opts.noClock = true; S.b.opts.noEnd = true; S.aiOn = true; S.ai.setLevel(2); S.demo = new A.AI(S.b, 0, 2); // AI-vs-AI skirmish behind the home screen
-resize(); requestAnimationFrame(frame);
+document.body.classList.toggle('fxLow', S.effects === 'low'); resize(); requestAnimationFrame(frame);
 if (document.fonts && document.fonts.load) ['700 16px "Chakra Petch"', '700 16px "Barlow Condensed"', '600 16px "Barlow Condensed"'].forEach(f => document.fonts.load(f).catch(() => { }));
 show('home');
 S.inGame = true;
