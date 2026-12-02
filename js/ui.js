@@ -101,7 +101,7 @@ function vfxUpdate(dt) {
     if (dt > 0 && mv / dt > .05) st.lastMv = VFX.t; // moving with a short hold, so a frame without a sim tick never flips walk <-> idle
     st.moving = !e.attacking && VFX.t - st.lastMv < .12; st.walk += mv * 11 * ((e.s && e.s.spd >= 90) ? 1.3 : 1); // walk cycle driven by distance travelled (11 rad per tile = one stride pair per ~0.57 tiles): no foot sliding
     st.mvA += ((st.moving ? 1 : 0) - st.mvA) * (dt > 0 ? 1 - Math.pow(.001, dt) : 0); // eased start/stop for bob + squash
-    if (e.hp < st.hp - .5) { const d = st.hp - e.hp; st.flash = .14; if (!e.tower) st.kx = -st.face * Math.min(.18, .05 + d / Math.max(1, e.maxHp) * .6); const n = VFX.nums.find(q => q.id === e.id && q.t > .55); if (n) { n.v += d; n.t = .9; } else VFX.nums.push({ dx: rnd(-.5, .5), big: d > Math.max(1, e.maxHp) * .15, id: e.id, x: e.x + rnd(-.25, .25), y: e.y + (e.s.air ? .55 : 0) + (e.tower ? e.s.foot * .55 : .9), v: d, t: .9, tower: !!e.tower }); }
+    if (e.hp < st.hp - .5) { const d = st.hp - e.hp; st.flash = .14; if (!e.tower) st.kx = -st.face * Math.min(.18, .05 + d / Math.max(1, e.maxHp) * .6); const n = VFX.nums.find(q => q.id === e.id && q.t > .55 && (q.age || 0) < .45); if (n) { n.v += d; n.t = Math.max(n.t, .75); } else VFX.nums.push({ dx: rnd(-.5, .5), big: d > Math.max(1, e.maxHp) * .15, id: e.id, x: e.x + rnd(-.25, .25), y: e.y + (e.s.air ? .55 : 0) + (e.tower ? e.s.foot * .55 : .9), v: d, t: .9, tower: !!e.tower }); }
     st.flash = Math.max(0, st.flash - dt); st.kx = (st.kx || 0) * Math.pow(.0005, dt); st.x = ix; st.y = iy; st.hp = e.hp; st.e = e;
     // render smoothing: the sim moves in 30 Hz steps; ease the drawn position toward it (snap on teleports: deploy, tunnel, knockback > 1.5 tiles)
     if (st.rx === undefined || Math.hypot(e.x - st.rx, e.y - st.ry) > 1.5) { st.rx = e.x; st.ry = e.y; } else { const k = Math.min(1, dt * 16); st.rx += (e.x - st.rx) * k; st.ry += (e.y - st.ry) * k; }
@@ -115,7 +115,7 @@ function vfxUpdate(dt) {
   for (const q of VFX.parts) { q.t -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= 9 * dt; if (q.z < 0) { q.z = 0; q.vz *= -.35; q.vx *= .6; q.vy *= .6; } }
   VFX.parts = VFX.parts.filter(q => q.t > 0); if (VFX.parts.length > 600) VFX.parts.splice(0, VFX.parts.length - 600);
   for (const d of VFX.dead) d.t += dt; VFX.dead = VFX.dead.filter(d => d.t < 1.4);
-  for (const n of VFX.nums) { n.t -= dt; n.y += dt * .9; n.x += (n.dx || 0) * dt; } VFX.nums = VFX.nums.filter(n => n.t > 0);
+  for (const n of VFX.nums) { n.t -= dt; n.age = (n.age || 0) + dt; if (n.age > 1.6) n.t = Math.min(n.t, 0); n.y += dt * .9; n.x += (n.dx || 0) * dt; } VFX.nums = VFX.nums.filter(n => n.t > 0);
   vfxUpdate2(dt);
   VFX.fresh = false;
 }
@@ -500,15 +500,20 @@ function drawDead() { const c = ctx;
     c.save(); c.globalAlpha = a; c.translate(px, py + d.h * .08); c.scale(d.face, 1); c.rotate(Math.min(1, d.t * 3) * .25); c.drawImage(d.sh, fr * 128, 256, 128, 128, -d.w / 2, -d.h * .903, d.w, d.h); c.restore(); }
   c.globalAlpha = 1; }
 // cached per-sprite overlays (built once per image): 'rimL'/'rimR' = top-left key-light edge (R for mirrored sprites), 'dark' = silhouette for the side face
-const TINT = new WeakMap();
+let TINT = new WeakMap();
+// Android Chrome can drop or scramble the pixels of offscreen 2D canvases under GPU memory pressure or after the tab is backgrounded
+// (seen live: blue towers drawn as streaky shuffled slices). Cached sprite canvases are copied into plain <img> elements as soon as
+// possible; images are decoded from encoded bytes, so the browser can always re-decode them, and the big canvas is released.
+function persist(cv, put) { try { if (cv && cv.toBlob) cv.toBlob(b => { if (!b) return; const im = new Image(); im.onload = () => { if (cv.__k !== undefined) im.__k = cv.__k; put(im); cv.width = cv.height = 0; }; im.src = URL.createObjectURL(b); }, 'image/png'); } catch (e) { } return cv; }
+function dropCaches() { TINT = new WeakMap(); STY_T = new WeakMap(); DECOR = null; LIGHT = null; }
 function tint(img, kind, cell) { let m = TINT.get(img); if (!m) { m = {}; TINT.set(img, m); } const key = kind + (cell ? '@' + Math.round(cell) : ''); if (m[key] !== undefined) return m[key];
   let cv = null; try { const w = img.width, h = img.height; if (w && h && w * h <= 4096 * 4096) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
     g.drawImage(img, 0, 0); const k = Math.max(1.5, (cell || Math.min(w, h)) / 42); // rim width scales with one frame, not the whole sheet
     if (kind === 'dark') { g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(14,18,22,.9)'; g.fillRect(0, 0, w, h); }
     else { g.globalCompositeOperation = 'destination-out'; g.drawImage(img, kind === 'rimL' ? k : -k, k); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,238,205,.55)'; g.fillRect(0, 0, w, h); } } } catch (e) { cv = null; }
-  m[key] = cv; return cv; }
+  m[key] = cv; if (cv) persist(cv, im => { if (m[key] === cv) m[key] = im; }); return cv; }
 // chunky stylized tower pass (cached once per sprite): warm + saturated colour push and a dark ink outline. Pixel-level, since ctx.filter is unreliable on Safari.
-const STY_T = new WeakMap();
+let STY_T = new WeakMap();
 function styTower(img) { if (!img || !img.width) return img; let o = STY_T.get(img); if (o !== undefined) return o || img; o = null;
   try { const w = img.width, h = img.height, k = Math.max(2, Math.round(Math.min(w, h) / 90)), cv = document.createElement('canvas'); cv.width = w + k * 2; cv.height = h + k * 2; const x = cv.getContext('2d');
     const src = document.createElement('canvas'); src.width = w; src.height = h; const sc = src.getContext('2d'); sc.drawImage(img, 0, 0); const d = sc.getImageData(0, 0, w, h), p = d.data;
@@ -517,8 +522,10 @@ function styTower(img) { if (!img || !img.width) return img; let o = STY_T.get(i
     sc.putImageData(d, 0, 0);
     const ink = document.createElement('canvas'); ink.width = w; ink.height = h; const ic = ink.getContext('2d'); ic.drawImage(src, 0, 0); ic.globalCompositeOperation = 'source-in'; ic.fillStyle = '#2a160c'; ic.fillRect(0, 0, w, h);
     for (let a = 0; a < 12; a++) x.drawImage(ink, k + Math.cos(a * Math.PI / 6) * k, k + Math.sin(a * Math.PI / 6) * k);
-    x.drawImage(src, k, k); o = cv; o.__k = k / w; } catch (e) { o = null; }
-  STY_T.set(img, o); return o || img; }
+    x.drawImage(src, k, k); o = cv; o.__k = k / w; src.width = src.height = 0; ink.width = ink.height = 0; } catch (e) { o = null; }
+  STY_T.set(img, o); if (o) { const map = STY_T; persist(o, im => { if (map.get(img) === o) map.set(img, im); }); } return o || img; }
+cv.addEventListener('contextlost', dropCaches); cv.addEventListener('contextrestored', dropCaches);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { DECOR = null; LIGHT = null; } }); // rebuild the board caches after backgrounding
 function rimDraw(c, img, face, ...a) { if (!FXHI()) return; const r = tint(img, face < 0 ? 'rimR' : 'rimL', a.length >= 8 ? Math.min(a[2], a[3]) : 0); if (r) c.drawImage(r, ...a); }
 function sideFace(c, img, dx, dy, ...a) { const d = tint(img, 'dark'); if (!d) return; c.save(); c.globalAlpha *= .75; c.translate(dx, dy); c.drawImage(d, ...a); c.restore(); }
 function muzzleFlash(c, mx, my, W, a, back) { const R = W * .17; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, a);
@@ -811,9 +818,11 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 $('btnMenu').addEventListener('click', () => { if (S.net && !S.b.over) { if (!confirm('Leave the online match? It counts as a loss.')) return; OL.leave(true); } show('home'); });
 $('resAgain').addEventListener('click', () => { if (S.mode === 'online') { OL.rematch(); return; } newBattle(S.mode); evSeen = 0; hideAll(); });
 $('resHome').addEventListener('click', () => { if (S.mode === 'online') OL.leave(); show('home'); });
+function handW() { const h = document.getElementById('hand'), w = h && h.getBoundingClientRect().width; return w > 120 ? w : window.innerWidth - 72; } // 4 cards must fit the hand's real width (it varies with the Next column, insets and browser zoom)
 function handScale() { const land = window.innerWidth > window.innerHeight && window.innerWidth >= 700; // ~25% smaller hand in portrait; side hand (2x2) in landscape sized by height
-  const k = land ? Math.max(.62, Math.min(1.05, (window.innerHeight - 150) / 2 / 125)) : Math.max(.55, Math.min(.8, (window.innerWidth - 72) / 4 / 76)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
-handScale();
+  const k = land ? Math.max(.62, Math.min(1.05, (window.innerHeight - 150) / 2 / 125)) : Math.max(.5, Math.min(.8, (handW() - 3 * 4 - 4) / 4 / 76)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
+handScale(); requestAnimationFrame(handScale);
+if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');
 // ---------- settings
 function syncSettings() { document.body.classList.toggle('fxLow', S.effects === 'low'); [...$('aiSeg').children].forEach(x => x.classList.toggle('on', +x.dataset.lv === S.aiLevel)); [...$('fxSeg').children].forEach(x => x.classList.toggle('on', x.dataset.fx === (S.effects || 'high'))); syncAudioUi(); }
 $('fxSeg').addEventListener('click', e => { const v = e.target.dataset.fx; if (!v) return; S.effects = v; store.set('effects', v); LIGHT = null; syncSettings(); });

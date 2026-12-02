@@ -69,3 +69,9 @@
 .icon{box-shadow:inset 0 1px 0 #ffffff1f,0 3px 0 #0008;transition:transform .15s cubic-bezier(.3,1.6,.5,1)}
 .icon:active{box-shadow:inset 0 1px 0 #ffffff10,0 1px 0 #0008}
 .card .face.hero.port{overflow:hidden}.card .face.hero.port img{position:absolute;left:0;top:1%;width:100%!important;max-width:none;height:auto;margin:0!important;filter:drop-shadow(0 3px 3px #0008)}
+/* HUD fixes (J C Android screenshot 15:35): your crown used the teal fallback box instead of the blue crown art (style.css shorthand won) */
+#hud .side.you .crowns{background:image-set(url(hud/v3/1x/crowns/crown_blue.png) 1x,url(hud/v3/2x/crowns/crown_blue.png) 2x) center/24px 24px no-repeat!important}
+#hud .side.enemy .crowns{background:image-set(url(hud/v3/1x/crowns/crown_red.png) 1x,url(hud/v3/2x/crowns/crown_red.png) 2x) center/24px 24px no-repeat!important}
+/* Android Chrome can report a phantom bottom safe-area inset with 3-button nav (page does not draw under the bar): cap it */
+html.android #bottom{padding-bottom:calc(4px + min(env(safe-area-inset-bottom), 12px))}
+#hand{overflow:visible;justify-content:space-evenly}
