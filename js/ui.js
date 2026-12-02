@@ -83,7 +83,7 @@ function vfxUpdate(dt) {
     if (Math.abs(dx) > .004) st.face = dx > 0 ? 1 : -1; else if (e.target && !e.target.dead && e.attacking) st.face = e.target.x >= e.x ? 1 : -1;
     if (st.up === undefined) st.up = e.side === 0;
     if (e.attacking && e.target && !e.target.dead) { if (Math.abs(e.target.y - e.y) > .25) st.up = e.target.y > e.y; } else if (dy > .006) st.up = true; else if (dy < -.006) st.up = false;
-    st.vx = (st.vx || 0) * .85 + (dt > 0 ? Math.max(-.15, Math.min(.15, dx / Math.max(dt, .001) * .04)) : 0) * .15; st.moving = mv > .002 && !e.attacking; if (st.moving) st.walk += dt * 11 * Math.max(.6, (e.s.spd || 60) / 60);
+    st.vx = (st.vx || 0) * .85 + (dt > 0 ? Math.max(-.15, Math.min(.15, dx / Math.max(dt, .001) * .04)) : 0) * .15; st.vy = (st.vy || 0) * .85 + (dt > 0 ? Math.max(-.15, Math.min(.15, dy / Math.max(dt, .001) * .04)) : 0) * .15; st.moving = mv > .002 && !e.attacking; if (st.moving) st.walk += dt * 11 * Math.max(.6, (e.s.spd || 60) / 60);
     if (e.hp < st.hp - .5) { const d = st.hp - e.hp; st.flash = .14; if (!e.tower) st.kx = -st.face * Math.min(.18, .05 + d / Math.max(1, e.maxHp) * .6); const n = VFX.nums.find(q => q.id === e.id && q.t > .55); if (n) { n.v += d; n.t = .9; } else VFX.nums.push({ id: e.id, x: e.x + rnd(-.25, .25), y: e.y + (e.s.air ? .55 : 0) + (e.tower ? e.s.foot * .55 : .9), v: d, t: .9, tower: !!e.tower }); }
     st.flash = Math.max(0, st.flash - dt); st.kx = (st.kx || 0) * Math.pow(.0005, dt); st.x = e.x; st.y = e.y; st.hp = e.hp; st.e = e;
     // render smoothing: the sim moves in 30 Hz steps; ease the drawn position toward it (snap on teleports: deploy, tunnel, knockback > 1.5 tiles)
@@ -447,9 +447,21 @@ function drawRubble0(e, h) { const c = ctx; const img = ART.extra[`towers3d/rubb
 const SHOOTERS = new Set(['bowman', 'bonecaller', 'rifler', 'pyromancer', 'dartling']);
 const VEHICLE = new Set(['tusker', 'lancer', 'bombcol', 'frostlump', 'fusebones']), ROTOR = new Set(['emberdrake', 'ashwyrm', 'garg', 'biggarg', 'beamdrake', 'ashling', 'flutter']);
 // route-B rig sheets (art/rb): pick anim + frame from sim state so the shot frame lands exactly on the sim's attack tick
-const RBM = window.ARENA_RB || {};
+// stylized roster (Des units_sty) only behind a dev flag until the infantry set is complete: ?sty=1 or localStorage arena.sty=1
+const STY_ON = !!window.ARENA_DEV && (/[?&]sty=1/.test(location.search) || (() => { try { return localStorage.getItem('arena.sty') === '1'; } catch (e) { return false; } })());
+const RBM = Object.assign({}, window.ARENA_RB || {}, STY_ON ? (window.ARENA_RB_STY || {}) : {});
+const rbKey = (m, uid) => (m.sty ? 'rb_sty/' : 'rb/') + uid;
+const RB_BACK = d => d === 'N' || d === 'NE'; // back-view rows are drawn mirrored (the art faces the other way)
 function rbFrame(e, s, st, m) {
-  const dir = st.up ? 'N' : 'S', A = m.anims;
+  const A = m.anims; let dir = st.up ? 'N' : 'S';
+  if (A.idle.n.SE) { // schema @2: 4 view sets; E/W and the diagonals use the 3/4 turn (flipX comes from st.face)
+    let vx, vy; if (e.attacking && e.target && !e.target.dead) { vx = e.target.x - e.x; vy = e.target.y - e.y; } else { vx = st.vx || 0; vy = st.vy || 0; }
+    const ax = Math.abs(vx), ay = Math.abs(vy); if (ax + ay > 1e-4) { if (ax > ay * .41) dir = (ay > ax * .41 ? (st.up ? 'NE' : 'SE') : 'SE'); } }
+  if (A.aim && !(e.stun > 0) && !(e.freeze > 0)) { const fighting = e.attacking && e.target && !e.target.dead && s.hs;
+    if (fighting && !st.aimOn) { st.aimOn = true; st.aimAt = VFX.t; } else if (!fighting && st.aimOn) { st.aimOn = false; st.aimAt = VFX.t; }
+    const ag = VFX.t - (st.aimAt || -9), an = A.aim.n[dir], ad = an / A.aim.fps;
+    if (!fighting && st.flash > 0 && A.hit) { const h = A.hit; return { dir, row: h.row[dir], fr: Math.min(h.n[dir] - 1, Math.floor((1 - st.flash / .14) * h.n[dir])) }; }
+    if (ag < ad && (fighting ? (e.lastAtk == null || S.b.t - e.lastAtk > ad) : true)) { const q = Math.min(an - 1, Math.floor(ag * A.aim.fps)); return { dir, row: A.aim.row[dir], fr: fighting ? q : an - 1 - q }; } } // raise before the first shot, lower after the last
   if (e.attacking && e.target && !e.target.dead && s.hs && !(e.stun > 0) && !(e.freeze > 0)) { const a = A.attack, n = a.n[dir], hf = a.hit[dir] || 0;
     const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99, wind = hf / a.fps; let fr = 0;
     if (since < (n - hf) / a.fps) fr = Math.min(n - 1, hf + Math.floor(since * a.fps)); // fire + recoil after the shot
@@ -460,19 +472,31 @@ function rbFrame(e, s, st, m) {
 }
 function drawDead() { const c = ctx;
   for (const d of VFX.dead) { if (d.rb) { const a = d.rb.anims.death, n = a.n[d.dir], fr = Math.floor(d.t * a.fps); if (fr >= n) continue; const k = L.ts / d.rb.tile, cw = d.rb.cw, ch = d.rb.ch;
-      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (d.dir === 'N' ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw, a.row[d.dir] * ch, cw, ch, -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
+      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (RB_BACK(d.dir) ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw, a.row[d.dir] * ch, cw, ch, -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
     const px = sx(d.x), py = sy(d.y + (d.air ? .55 * Math.max(0, 1 - d.t * 2) : 0)) + ctx.canvas.height * 0;
     c.save(); c.globalAlpha = a; c.translate(px, py + d.h * .08); c.scale(d.face, 1); c.rotate(Math.min(1, d.t * 3) * .25); c.drawImage(d.sh, fr * 128, 256, 128, 128, -d.w / 2, -d.h * .903, d.w, d.h); c.restore(); }
   c.globalAlpha = 1; }
 // cached per-sprite overlays (built once per image): 'rimL'/'rimR' = top-left key-light edge (R for mirrored sprites), 'dark' = silhouette for the side face
 const TINT = new WeakMap();
-function tint(img, kind) { let m = TINT.get(img); if (!m) { m = {}; TINT.set(img, m); } if (m[kind] !== undefined) return m[kind];
+function tint(img, kind, cell) { let m = TINT.get(img); if (!m) { m = {}; TINT.set(img, m); } const key = kind + (cell ? '@' + Math.round(cell) : ''); if (m[key] !== undefined) return m[key];
   let cv = null; try { const w = img.width, h = img.height; if (w && h && w * h <= 4096 * 4096) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
-    g.drawImage(img, 0, 0); const k = Math.max(1, Math.round(Math.min(w, h) / 64)) * 1.5;
+    g.drawImage(img, 0, 0); const k = Math.max(1.5, (cell || Math.min(w, h)) / 42); // rim width scales with one frame, not the whole sheet
     if (kind === 'dark') { g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(14,18,22,.9)'; g.fillRect(0, 0, w, h); }
     else { g.globalCompositeOperation = 'destination-out'; g.drawImage(img, kind === 'rimL' ? k : -k, k); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,238,205,.55)'; g.fillRect(0, 0, w, h); } } } catch (e) { cv = null; }
-  m[kind] = cv; return cv; }
-function rimDraw(c, img, face, ...a) { if (!FXHI()) return; const r = tint(img, face < 0 ? 'rimR' : 'rimL'); if (r) c.drawImage(r, ...a); }
+  m[key] = cv; return cv; }
+// chunky stylized tower pass (cached once per sprite): warm + saturated colour push and a dark ink outline. Pixel-level, since ctx.filter is unreliable on Safari.
+const STY_T = new WeakMap();
+function styTower(img) { if (!img || !img.width) return img; let o = STY_T.get(img); if (o !== undefined) return o || img; o = null;
+  try { const w = img.width, h = img.height, k = Math.max(2, Math.round(Math.min(w, h) / 90)), cv = document.createElement('canvas'); cv.width = w + k * 2; cv.height = h + k * 2; const x = cv.getContext('2d');
+    const src = document.createElement('canvas'); src.width = w; src.height = h; const sc = src.getContext('2d'); sc.drawImage(img, 0, 0); const d = sc.getImageData(0, 0, w, h), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; let r = p[i], g = p[i + 1], b = p[i + 2]; const l = .3 * r + .59 * g + .11 * b; r = l + (r - l) * 1.35; g = l + (g - l) * 1.35; b = l + (b - l) * 1.35;
+      r = (r - 128) * 1.08 + 136; g = (g - 128) * 1.08 + 130; b = (b - 128) * 1.08 + 118; p[i] = r < 0 ? 0 : r > 255 ? 255 : r; p[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g; p[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b; }
+    sc.putImageData(d, 0, 0);
+    const ink = document.createElement('canvas'); ink.width = w; ink.height = h; const ic = ink.getContext('2d'); ic.drawImage(src, 0, 0); ic.globalCompositeOperation = 'source-in'; ic.fillStyle = '#2a160c'; ic.fillRect(0, 0, w, h);
+    for (let a = 0; a < 12; a++) x.drawImage(ink, k + Math.cos(a * Math.PI / 6) * k, k + Math.sin(a * Math.PI / 6) * k);
+    x.drawImage(src, k, k); o = cv; o.__k = k / w; } catch (e) { o = null; }
+  STY_T.set(img, o); return o || img; }
+function rimDraw(c, img, face, ...a) { if (!FXHI()) return; const r = tint(img, face < 0 ? 'rimR' : 'rimL', a.length >= 8 ? Math.min(a[2], a[3]) : 0); if (r) c.drawImage(r, ...a); }
 function sideFace(c, img, dx, dy, ...a) { const d = tint(img, 'dark'); if (!d) return; c.save(); c.globalAlpha *= .75; c.translate(dx, dy); c.drawImage(d, ...a); c.restore(); }
 function muzzleFlash(c, mx, my, W, a, back) { const R = W * .17; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, a);
   const g = c.createRadialGradient(mx, my, 0, mx, my, R); g.addColorStop(0, '#fff6d0'); g.addColorStop(.35, '#ffb347'); g.addColorStop(1, 'rgba(255,120,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(mx, my, R, 0, 7); c.fill();
@@ -499,7 +523,7 @@ function drawEnt(e) {
   if (e.tower) {
     const h = s.foot / 2, col = SIDE_COL[e.side];
     const tn = `towers3d/${e.towerKind === 'keep' ? 'keep' : 'guard'}_${e.side ? 'red' : 'blue'}`, img = (e.hp < e.maxHp * 0.5 && ART.extra[tn + '_damaged']) || ART.extra[tn] || ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_${e.hp < e.maxHp * 0.5 ? 'damaged' : 'idle'}`];
-    if (img) { const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(sx(e.x + .3), sy(e.y - h + .2), wd * ts * .55, ts * h * .5, 0, 0, 7); c.fill(); sideFace(c, img, ts * .1, ts * .22, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); rimDraw(c, img, 1, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const st = RS.get(e.id); if (st) { const top = sy(e.y - h + ht) + ts * .1, t = e.target && !e.target.dead ? e.target : null, ang = t ? Math.atan2(-(t.y - e.y), t.x - e.x) : (e.side ? Math.PI / 2 : -Math.PI / 2); setMuzzle(st, sx(e.x) + Math.cos(ang) * ts * .55, top + ht * ts * (e.towerKind === 'keep' ? .3 : .22) + Math.sin(ang) * ts * .25); setTorso(st, sx(e.x), top + ht * ts * .5); } } const ft = (RS.get(e.id) || {}).flash || 0; if (ft > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = ft / .14 * .35; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); c.restore(); } }
+    if (img) { const _st = S.classicArena ? img : styTower(img); const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(sx(e.x + .3), sy(e.y - h + .2), wd * ts * .55, ts * h * .5, 0, 0, 7); c.fill(); sideFace(c, img, ts * .1, ts * .22, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const ek = _st !== img ? (_st.__k || 0) * wd * ts : 0; c.drawImage(_st, sx(e.x - wd / 2) - ek, sy(e.y - h + ht) + ts * .1 - ek * 1.1, wd * ts + ek * 2, ht * ts + ek * 2.2); } rimDraw(c, img, 1, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const st = RS.get(e.id); if (st) { const top = sy(e.y - h + ht) + ts * .1, t = e.target && !e.target.dead ? e.target : null, ang = t ? Math.atan2(-(t.y - e.y), t.x - e.x) : (e.side ? Math.PI / 2 : -Math.PI / 2); setMuzzle(st, sx(e.x) + Math.cos(ang) * ts * .55, top + ht * ts * (e.towerKind === 'keep' ? .3 : .22) + Math.sin(ang) * ts * .25); setTorso(st, sx(e.x), top + ht * ts * .5); } } const ft = (RS.get(e.id) || {}).flash || 0; if (ft > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = ft / .14 * .35; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); c.restore(); } }
     else {
       c.fillStyle = '#2a2f3a'; c.fillRect(sx(e.x - h), sy(e.y + h), h * 2 * ts, h * 2 * ts);
       c.fillStyle = col; c.fillRect(sx(e.x - h + .2), sy(e.y + h - .2), (h * 2 - .4) * ts, (h * 2 - .4) * ts);
@@ -547,16 +571,16 @@ function drawEnt(e) {
     const rot = Math.max(-.22, Math.min(.22, lean)), cR = Math.cos(rot), sR = Math.sin(rot), toScr = (lx, ly) => [px + lx * st.face * cR - ly * sR, py + lx * st.face * sR + ly * cR];
     setTorso(st, ...toScr(0, -HH * .45));
     c.save(); c.globalAlpha = e.deploy > 0 ? .45 + .25 * Math.sin(VFX.t * 14) : (e.hidden ? .45 : 1); const ga = c.globalAlpha; c.translate(px, py); c.rotate(rot); c.scale(st.face, 1);
-    const rbm = RBM[e.uid], rbI = rbm && (ART.extra['rb/' + e.uid + (e.side ? '_red' : '_blue')] || ART.extra['rb/' + e.uid + '_blue']);
+    const rbm = RBM[e.uid], rbI = rbm && (ART.extra[rbKey(rbm, e.uid) + (e.side ? '_red' : '_blue')] || ART.extra[rbKey(rbm, e.uid) + '_blue']);
     if (rbI) { const f = rbFrame(e, s, st, rbm), k = ts / rbm.tile * pk, cw = rbm.cw, ch = rbm.ch; st.rb = rbm; st.rbI = rbI; st.rbDir = f.dir;
-      { const ma = MUZ()[e.uid], ar = ma && ma.rb && ma.rb[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
-        if (a) { const mx = a[0] * cw * k * (f.dir === 'N' ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
-      if (f.dir === 'N') c.scale(-1, 1); // back view art faces the other way
+      { const ma = MUZ()[e.uid], mr = ma && (rbm.sty ? ma.rbs : ma.rb), ar = mr && mr[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
+        if (a) { const mx = a[0] * cw * k * (RB_BACK(f.dir) ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
+      if (RB_BACK(f.dir)) c.scale(-1, 1); // back view art faces the other way
       { const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = st.moving && !s.air ? Math.sin(st.walk * 2) * .04 : 0; c.scale(1 + hit * .09 + popSq - step * .6, (1 - hit * .1 - popSq * .8 + step) * breathe); }
-      c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (f.dir === 'N' ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
+      c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (RB_BACK(f.dir) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
       if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, hit) * .55; c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); c.globalCompositeOperation = 'source-over'; }
-      if (f.dir === 'N') c.scale(-1, 1);
-      { const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99; if (since < .09 && st.mzL) muzzleFlash(c, st.mzL[0], st.mzL[1], cw * k * .9, 1 - since / .09, f.dir === 'N'); }
+      if (RB_BACK(f.dir)) c.scale(-1, 1);
+      { const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99; if (since < .09 && st.mzL) muzzleFlash(c, st.mzL[0], st.mzL[1], cw * k * .9, 1 - since / .09, RB_BACK(f.dir)); }
       c.restore(); c.globalAlpha = 1;
       if (e.freeze > 0) { c.fillStyle = 'rgba(160,220,255,.4)'; c.beginPath(); c.ellipse(px, py - ch * k * .35, cw * k * .3, ch * k * .36, 0, 0, 7); c.fill(); }
       if (e.hp < e.maxHp) hpBar(ex, ey + lift + rbm.py / rbm.tile * .82 + .15, Math.max(.8, r * 2), e.hp / e.maxHp, e.side ? '#ff7a45' : '#3fd0e0', false, st.flash > 0);
