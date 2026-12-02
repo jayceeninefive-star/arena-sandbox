@@ -17,7 +17,7 @@ const S = {
   decks: validDecks(store.get('decks', null)), triple: true, deckSide: 0, handKey: '', me: 0, net: null, viewing: false,
 };
 
-function newBattle(mode, o = {}) {
+function newBattle(mode, o = {}) { S.advAcc = 0;
   S.mode = mode; const online = mode === 'online';
   S.b = new E.Battle({ decks: o.decks || S.decks, seed: o.seed || ((Date.now() & 0xffff) || 1), tripleOT: true });
   S.ai = new A.AI(S.b, 1, S.aiLevel); S.aiOn = !online; S.me = online ? o.me : 0; S.net = null;
@@ -77,20 +77,27 @@ function drawChunks() { const c = ctx, ts = L.ts; for (const q of VFX.chunks) { 
     c.globalAlpha = a; c.save(); c.translate(sx(q.x), sy(q.y + q.z * .5)); c.rotate(q.r); c.fillStyle = q.c; c.strokeStyle = '#2a160c'; c.lineWidth = Math.max(1, w * .16); c.fillRect(-w / 2, -w * .35, w, w * .7); c.strokeRect(-w / 2, -w * .35, w, w * .7); c.fillStyle = '#fff3'; c.fillRect(-w / 2, -w * .35, w, w * .2); c.restore(); } c.globalAlpha = 1; }
 function burst(x, y, n, cols, spd, life, size, up) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(.3, 1) * spd; VFX.parts.push({ x, y, z: rnd(0, .3), vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7, vz: rnd(.5, 1) * (up || 3), t: life * rnd(.6, 1), t0: life, c: cols[i % cols.length], r: size * rnd(.6, 1.2) }); } }
 function vfxUpdate(dt) {
-  const b = S.b; if (VFX.battle !== b) { VFX.battle = b; RS.clear(); FALL.clear(); VFX.parts.length = 0; VFX.nums.length = 0; VFX.dead = []; VFX.shake = 0; VFX.fresh = true; for (const k of ['chunks', 'smoke', 'decals', 'flashes', 'waves', 'tracers', 'jets', 'arcs', 'streaks', 'burning']) VFX[k] = []; VFX.effPrev = new Set(); VFX.hitstop = 0; }
+  const b = S.b; VFX.newTick = VFX.lastSimT !== b.t; VFX.lastSimT = b.t; if (VFX.battle !== b) { VFX.battle = b; RS.clear(); FALL.clear(); VFX.parts.length = 0; VFX.nums.length = 0; VFX.dead = []; VFX.shake = 0; VFX.fresh = true; for (const k of ['chunks', 'smoke', 'decals', 'flashes', 'waves', 'tracers', 'jets', 'arcs', 'streaks', 'burning']) VFX[k] = []; VFX.effPrev = new Set(); VFX.hitstop = 0; }
   VFX.t += dt; VFX.shake *= Math.pow(.03, dt); if (VFX.shake < .01) VFX.shake = 0;
   const live = new Set();
   for (const e of b.ents) { if (e.dead) continue; live.add(e.id);
     let st = RS.get(e.id);
-    if (!st) { st = { x: e.x, y: e.y, hp: e.hp, face: 1, flash: 0, walk: rnd(0, 6), ph: rnd(0, 6), born: VFX.t, side: e.side, uid: e.uid, air: !!e.s.air, tower: !!e.tower, col: (UNIT_COLOR[e.uid] || {}).color || '#ccc' }; RS.set(e.id, st);
+    if (!st) { st = { x: e.x, y: e.y, px: e.x, py: e.y, tx: e.x, ty: e.y, mvA: 0, lastMv: -9, hp: e.hp, face: 1, flash: 0, walk: rnd(0, 6), ph: rnd(0, 6), born: VFX.t, side: e.side, uid: e.uid, air: !!e.s.air, tower: !!e.tower, col: (UNIT_COLOR[e.uid] || {}).color || '#ccc' }; RS.set(e.id, st);
       if (!e.tower && !VFX.fresh) burst(e.x, e.y, 10, ['#fff', SIDE_COL[e.side], '#ffe9a8'], 2.2, .45, .09, 1.5); }
-    const dx = e.x - st.x, dy = e.y - st.y, mv = Math.hypot(dx, dy);
-    if (Math.abs(dx) > .004) st.face = dx > 0 ? 1 : -1; else if (e.target && !e.target.dead && e.attacking) st.face = e.target.x >= e.x ? 1 : -1;
+    // render interpolation (render-only, never touches the sim): keep the last two tick positions and draw between them by the frame alpha RA
+    if (VFX.newTick) { st.px = st.tx; st.py = st.ty; st.tx = e.x; st.ty = e.y; if (Math.hypot(st.tx - st.px, st.ty - st.py) > 1.5) { st.px = st.tx; st.py = st.ty; } }
+    const ix = st.px + (st.tx - st.px) * RA, iy = st.py + (st.ty - st.py) * RA;
+    const dx = ix - st.x, dy = iy - st.y, mv = Math.hypot(dx, dy);
+    if (Math.abs(st.vx || 0) > .008) st.face = st.vx > 0 ? 1 : -1; else if (e.target && !e.target.dead && e.attacking) st.face = e.target.x >= e.x ? 1 : -1;
     if (st.up === undefined) st.up = e.side === 0;
     if (e.attacking && e.target && !e.target.dead) { if (Math.abs(e.target.y - e.y) > .25) st.up = e.target.y > e.y; } else if (dy > .006) st.up = true; else if (dy < -.006) st.up = false;
-    st.vx = (st.vx || 0) * .85 + (dt > 0 ? Math.max(-.15, Math.min(.15, dx / Math.max(dt, .001) * .04)) : 0) * .15; st.vy = (st.vy || 0) * .85 + (dt > 0 ? Math.max(-.15, Math.min(.15, dy / Math.max(dt, .001) * .04)) : 0) * .15; st.moving = mv > .002 && !e.attacking; if (st.moving) st.walk += dt * 11 * Math.max(.6, (e.s.spd || 60) / 60);
+    { const kv = dt > 0 ? 1 - Math.pow(.85, dt * 60) : 0; // frame-rate independent smoothing
+      st.vx = (st.vx || 0) * (1 - kv) + (dt > 0 ? Math.max(-.15, Math.min(.15, dx / Math.max(dt, .001) * .04)) : 0) * kv; st.vy = (st.vy || 0) * (1 - kv) + (dt > 0 ? Math.max(-.15, Math.min(.15, dy / Math.max(dt, .001) * .04)) : 0) * kv; }
+    if (dt > 0 && mv / dt > .05) st.lastMv = VFX.t; // moving with a short hold, so a frame without a sim tick never flips walk <-> idle
+    st.moving = !e.attacking && VFX.t - st.lastMv < .12; st.walk += mv * 11; // walk cycle driven by distance travelled (11 rad per tile = one stride pair per ~0.57 tiles): no foot sliding
+    st.mvA += ((st.moving ? 1 : 0) - st.mvA) * (dt > 0 ? 1 - Math.pow(.001, dt) : 0); // eased start/stop for bob + squash
     if (e.hp < st.hp - .5) { const d = st.hp - e.hp; st.flash = .14; if (!e.tower) st.kx = -st.face * Math.min(.18, .05 + d / Math.max(1, e.maxHp) * .6); const n = VFX.nums.find(q => q.id === e.id && q.t > .55); if (n) { n.v += d; n.t = .9; } else VFX.nums.push({ dx: rnd(-.5, .5), big: d > Math.max(1, e.maxHp) * .15, id: e.id, x: e.x + rnd(-.25, .25), y: e.y + (e.s.air ? .55 : 0) + (e.tower ? e.s.foot * .55 : .9), v: d, t: .9, tower: !!e.tower }); }
-    st.flash = Math.max(0, st.flash - dt); st.kx = (st.kx || 0) * Math.pow(.0005, dt); st.x = e.x; st.y = e.y; st.hp = e.hp; st.e = e;
+    st.flash = Math.max(0, st.flash - dt); st.kx = (st.kx || 0) * Math.pow(.0005, dt); st.x = ix; st.y = iy; st.hp = e.hp; st.e = e;
     // render smoothing: the sim moves in 30 Hz steps; ease the drawn position toward it (snap on teleports: deploy, tunnel, knockback > 1.5 tiles)
     if (st.rx === undefined || Math.hypot(e.x - st.rx, e.y - st.ry) > 1.5) { st.rx = e.x; st.ry = e.y; } else { const k = Math.min(1, dt * 16); st.rx += (e.x - st.rx) * k; st.ry += (e.y - st.ry) * k; }
   }
@@ -464,6 +471,8 @@ function rbFrame(e, s, st, m) {
   if (A.idle.n.SE) { // schema @2: 4 view sets; E/W and the diagonals use the 3/4 turn (flipX comes from st.face)
     let vx, vy; if (e.attacking && e.target && !e.target.dead) { vx = e.target.x - e.x; vy = e.target.y - e.y; } else { vx = st.vx || 0; vy = st.vy || 0; }
     const ax = Math.abs(vx), ay = Math.abs(vy); if (ax + ay > 1e-4) { if (ax > ay * .41) dir = (ay > ax * .41 ? (st.up ? 'NE' : 'SE') : 'SE'); } }
+  if (st.rdir && dir !== st.rdir && !(e.attacking && e.target && !e.target.dead)) { if (!st.rdC || st.rdC.d !== dir) st.rdC = { d: dir, t: VFX.t }; if (VFX.t - st.rdC.t < .14) dir = st.rdir; } // facing hysteresis: no flicker between view sets
+  st.rdir = dir;
   if (A.aim && !(e.stun > 0) && !(e.freeze > 0)) { const fighting = e.attacking && e.target && !e.target.dead && s.hs;
     if (fighting && !st.aimOn) { st.aimOn = true; st.aimAt = VFX.t; } else if (!fighting && st.aimOn) { st.aimOn = false; st.aimAt = VFX.t; }
     const ag = VFX.t - (st.aimAt || -9), an = A.aim.n[dir], ad = an / A.aim.fps;
@@ -572,7 +581,7 @@ function drawEnt(e) {
     st.sh = sh; st.sw = H; st.shh = H; st.nf = NF;
     { const alt = s.air ? 1 + hov : 0; c.fillStyle = 'rgba(0,0,0,' + (s.air ? .2 - hov * .3 : .38) + ')'; c.beginPath(); c.ellipse(sx(ex + .1 + alt * .35), sy(ey - .05 - alt * .3), r * ts * (s.air ? .85 - hov * .4 : 1.1) * pk, r * ts * (s.air ? .38 - hov * .2 : .5) * pk, 0, 0, 7); c.fill(); } // air: the shadow sits off to the light's far side by altitude
     if (!s.air) { c.strokeStyle = e.side ? 'rgba(255,110,60,.9)' : 'rgba(60,210,230,.9)'; c.lineWidth = Math.max(1.5, ts * .08); c.beginPath(); c.ellipse(sx(ex), sy(ey - .02), r * ts * .95, r * ts * .44, 0, 0, 7); c.stroke(); }
-    const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = st.moving && !s.air && !veh ? Math.sin(st.walk * 2) * .04 : 0; // juice: landing squash, per-step squash/stretch
+    const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air && !veh ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : 0; // juice: landing squash, per-step squash/stretch
     const W = H * pk * (1 + hit * .09 + popSq - step * .6), HH = H * pk * breathe * (1 - hit * .1 - popSq * .8 + step) * (1 - bounce * .3), px = sx(ex) - st.face * kick * ts * .1 + (st.kx || 0) * ts, py = sy(ey + lift + hov + drop + bounce) + r * ts * .35;
     if (e.deploy > 0) { const dt0 = (D.CARD[e.cardId] || {}).dt || 1, k = Math.max(0, Math.min(1, e.deploy / dt0)); c.save(); c.strokeStyle = e.side ? 'rgba(255,122,69,.95)' : 'rgba(63,208,224,.95)'; c.lineWidth = Math.max(2, ts * .1); c.beginPath(); c.ellipse(sx(ex), sy(ey), r * ts * 1.05, r * ts * .5, 0, -Math.PI / 2, -Math.PI / 2 + (1 - k) * Math.PI * 2); c.stroke(); c.restore(); }
     const rot = Math.max(-.22, Math.min(.22, lean)), cR = Math.cos(rot), sR = Math.sin(rot), toScr = (lx, ly) => [px + lx * st.face * cR - ly * sR, py + lx * st.face * sR + ly * cR];
@@ -583,7 +592,7 @@ function drawEnt(e) {
       { const ma = MUZ()[e.uid], mr = ma && (rbm.sty ? ma.rbs : ma.rb), ar = mr && mr[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
         if (a) { const mx = a[0] * cw * k * (RB_BACK(f.dir) ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
       if (RB_BACK(f.dir)) c.scale(-1, 1); // back view art faces the other way
-      { const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = st.moving && !s.air ? Math.sin(st.walk * 2) * .04 : 0; c.scale(1 + hit * .09 + popSq - step * .6, (1 - hit * .1 - popSq * .8 + step) * breathe); }
+      { const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : 0; c.scale(1 + hit * .09 + popSq - step * .6, (1 - hit * .1 - popSq * .8 + step) * breathe); }
       c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (RB_BACK(f.dir) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
       if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, hit) * .55; c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); c.globalCompositeOperation = 'source-over'; }
       if (RB_BACK(f.dir)) c.scale(-1, 1);
@@ -623,8 +632,8 @@ function drawEnt(e) {
   const spr = !s.bldg && (ART.extra['units/' + e.uid] || (e.uid === 'titanling' && ART.extra['units/titan']));
   if (spr) {
     const hgt = Math.max(1.75, r * 3.9) * (e.uid === 'titanling' ? .8 : 1) * (s.air ? 1.1 : 1);
-    const bob = s.air ? Math.sin(VFX.t * 3 + st.ph) * .08 : (st.moving ? Math.abs(Math.sin(st.walk)) * .11 : 0);
-    let sq = st.moving ? 1 - Math.abs(Math.sin(st.walk)) * .05 : 1 + Math.sin(VFX.t * 2.4 + st.ph) * .018;
+    const bob = s.air ? Math.sin(VFX.t * 3 + st.ph) * .08 : Math.abs(Math.sin(st.walk)) * .11 * (st.mvA || 0);
+    let sq = 1 - Math.abs(Math.sin(st.walk)) * .05 * (st.mvA || 0) + Math.sin(VFX.t * 2.4 + st.ph) * .018 * (1 - (st.mvA || 0));
     let lx = 0, ly = 0;
     if (e.attacking && e.target && !e.target.dead && s.hs) { const k = Math.max(0, Math.min(1, (e.atkTimer - (s.hs - .2)) / .2)); const d = Math.hypot(e.target.x - e.x, e.target.y - e.y) || 1; const amp = s.rng > 2 ? -.1 : .3; lx = (e.target.x - e.x) / d * k * amp; ly = (e.target.y - e.y) / d * k * amp; sq *= 1 + k * .06; }
     const pop = Math.min(1, (VFX.t - st.born) / .25), pk = pop < 1 ? .6 + .4 * Math.sin(pop * 1.9) / Math.sin(1.9) : 1;
@@ -711,14 +720,18 @@ window.addEventListener('pointerup', ev => {
   S.pointer = null;
 });
 // ---------- loop
-let last = performance.now();
+let last = performance.now(), RA = 1;
+// draw with interpolated unit positions: swap e.x/e.y for the render state only for the duration of the draw, then restore (sim untouched)
+function drawLerp(fn) { const b = S.b, sw = []; if (b && !S.classicMotion) for (const e of b.ents) { if (e.tower) continue; const st = RS.get(e.id); if (!st || st.e !== e) continue; sw.push(e, e.x, e.y); e.x = st.x; e.y = st.y; }
+  try { fn(); } finally { for (let i = 0; i < sw.length; i += 3) { sw[i].x = sw[i + 1]; sw[i].y = sw[i + 2]; } } }
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.demo && !S.net && !$('home').classList.contains('hidden')) { requestAnimationFrame(frame); return; } // the lobby art covers the board: don't simulate/draw the background skirmish
-  if (S.fxFrozen) { if (S.b) withView(() => { draw(); drawMuzzleDebug(); hud(); }); requestAnimationFrame(frame); return; }
+  if (S.fxFrozen) { if (S.b) withView(() => { drawLerp(() => { draw(); drawMuzzleDebug(); }); hud(); }); requestAnimationFrame(frame); return; }
   if (S.net) { OL.pump(dt); if (VFX.hitstop > 0) VFX.hitstop -= dt; }
   else if (VFX.hitstop > 0) VFX.hitstop -= dt; else if (S.b && !S.b.over) { S.acc += dt * S.speed; let n = 0; while (S.acc >= E.DT && n < 12) { tick(); S.acc -= E.DT; n++; } if (n === 12) S.acc = 0; }
-  if (S.b) withView(() => { vfxUpdate(dt); unitAudio(); draw(); drawMuzzleDebug(); drawMarks(dt); renderHand(); hud(); checkEvents(); });
+  RA = S.classicMotion ? 1 : Math.max(0, Math.min(1, S.acc / E.DT));
+  if (S.b) withView(() => { vfxUpdate(dt); unitAudio(); drawLerp(() => { draw(); drawMuzzleDebug(); }); drawMarks(dt); renderHand(); hud(); checkEvents(); });
   requestAnimationFrame(frame);
 }
 function tick() { if (S.net) return; if (S.demo) S.demo.tick(E.DT); if (S.aiOn) S.ai.tick(E.DT); S.b.step(E.DT); }
@@ -984,7 +997,7 @@ const bridge = { back() { const open = ['decks', 'online', 'settings', 'about', 
     if (open) { show('home'); return 'ok'; } if ($('home').classList.contains('hidden')) { if (S.net && !S.b.over) return 'ok'; show('home'); return 'ok'; } return 'exit'; },
   onPause() { if (S.mode === 'match' && $('home').classList.contains('hidden') && !S.b.over) { S.speed = 0; S.autoPaused = true; } AU.suspend(); return 'ok'; },
   onResume() { if (S.autoPaused) { S.autoPaused = false; S.speed = 1; S.acc = 0; } AU.resume(); return 'ok'; } };
-if (window.ARENA_DEV) { Object.assign(bridge, { advance(sec) { S.fxFrozen = true; let acc = 0; for (let i = 0; i < Math.round(sec * 60); i++) { acc += 1 / 60; while (acc >= E.DT) { if (S.net) { if (S.net.canStep() && !S.b.over) S.net.step(); } else tick(); acc -= E.DT; } withView(() => vfxUpdate(1 / 60)); } withView(() => { draw(); drawMuzzleDebug(); renderHand(); hud(); checkEvents(); }); }, show, live() { S.fxFrozen = false; }, S, newBattle, tick, hideAll, renderDecks, VFX, OL, FR, withView, RS, sxy: (x, y) => [sx(x), sy(y)] }); window.ArenaUI = S; }
+if (window.ARENA_DEV) { Object.assign(bridge, { advance(sec) { S.fxFrozen = true; let acc = S.advAcc || 0; for (let i = 0; i < Math.round(sec * 60); i++) { acc += 1 / 60; while (acc >= E.DT - 1e-9) { if (S.net) { if (S.net.canStep() && !S.b.over) S.net.step(); } else tick(); acc -= E.DT; } RA = S.classicMotion ? 1 : Math.max(0, Math.min(1, acc / E.DT)); withView(() => vfxUpdate(1 / 60)); } S.advAcc = acc; withView(() => { drawLerp(() => { draw(); drawMuzzleDebug(); }); renderHand(); hud(); checkEvents(); }); }, show, live() { S.fxFrozen = false; }, S, newBattle, tick, hideAll, renderDecks, VFX, OL, FR, withView, RS, sxy: (x, y) => [sx(x), sy(y)] }); window.ArenaUI = S; }
 bridge.toast = toast; window.__arena = bridge;
 
 })();
