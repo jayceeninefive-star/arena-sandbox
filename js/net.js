@@ -200,6 +200,14 @@ class HubChannel {
   reconnectNow() { this.hub.redial(this.code); } close() { this.dead = true; }
 }
 
+// dev-only network simulation (?lag=150-300&loss=2): every outgoing message is delayed by a random 150-300 ms (so messages also reorder),
+// and 2% of lockstep frame/hash packets are dropped to exercise the resend self-heal. Never active in the release build (ARENA_DEV=false).
+(function lagSim() { const L = root.location; if (!root.ARENA_DEV || !L) return; const q = new URLSearchParams(L.search), lg = q.get('lag'); if (!lg && !q.get('loss')) return;
+  const [a, b] = String(lg || '0').split('-').map(Number), lo = a || 0, hi = b || lo, loss = (+q.get('loss') || 0) / 100; root.__lagSim = { lo, hi, loss, sent: 0, dropped: 0 };
+  const wrap = (C, codeArg) => { const o = C.prototype.send; C.prototype.send = function (...args) { const m = args[codeArg ? 1 : 0]; root.__lagSim.sent++;
+    if (m && (m.k === 'f' || m.k === 'h') && Math.random() < loss) { root.__lagSim.dropped++; return true; } setTimeout(() => o.apply(this, args), lo + Math.random() * (hi - lo)); return true; }; };
+  wrap(PeerTransport); wrap(RelayTransport); wrap(PeerHub, 1); wrap(RelayHub, 1); })();
+
 const api = { validCmds, deviceSecret, hex32, FRIEND_RE, friendCode, PeerHub, RelayHub, makeHub, HubChannel, Lockstep, PeerTransport, RelayTransport, makeTransport, code5, relayUrl, DELAY, HASH_EVERY, PROTO };
 if (typeof module !== 'undefined') module.exports = api; else root.ArenaNet = api;
 })(this);

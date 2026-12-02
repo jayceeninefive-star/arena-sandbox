@@ -18,3 +18,24 @@
 .card .cost{left:1px;top:1px;width:27px;height:27px;clip-path:none;background:url(v3/1x/cost/cost_gem_normal.png) center/100% 100% no-repeat;background-image:image-set(url(v3/1x/cost/cost_gem_normal.png) 1x,url(v3/2x/cost/cost_gem_normal.png) 2x);color:#0A0D11;font:700 15px/1 'Chakra Petch',sans-serif;filter:drop-shadow(0 2px 2px #0007)}
 .card.poor .cost{background-image:image-set(url(v3/1x/cost/cost_gem_low_supply.png) 1x,url(v3/2x/cost/cost_gem_low_supply.png) 2x)}
 .card:active{transform:translateY(2px) scale(.97)}
+
+/* energy bar: v3 track (native 300x36) + 10 segment cells in the 280dp fill rect + sparkle on a newly filled cell */
+#energyBar{background:image-set(url(v3/1x/energy/energy_track.png) 1x,url(v3/2x/energy/energy_track.png) 2x) 0 0/300px 36px no-repeat!important;width:300px;height:36px;padding:0 10px;box-sizing:border-box;align-items:center;display:flex}
+#supCells{width:280px;margin:0;gap:0;justify-content:flex-start}
+.hud-supply-seg-full,.hud-supply-seg-filling-75,.hud-supply-seg-filling-50,.hud-supply-seg-filling-25,.hud-supply-seg-depleted{width:28px!important;height:22px!important;background-size:28px 22px!important;background-position:0 0!important;position:relative}
+.hud-supply-seg-full{background-image:image-set(url(v3/1x/energy/energy_seg_full.png) 1x,url(v3/2x/energy/energy_seg_full.png) 2x)!important}
+.hud-supply-seg-filling-75{background-image:image-set(url(v3/1x/energy/energy_seg_75.png) 1x,url(v3/2x/energy/energy_seg_75.png) 2x)!important}
+.hud-supply-seg-filling-50{background-image:image-set(url(v3/1x/energy/energy_seg_50.png) 1x,url(v3/2x/energy/energy_seg_50.png) 2x)!important}
+.hud-supply-seg-filling-25{background-image:image-set(url(v3/1x/energy/energy_seg_25.png) 1x,url(v3/2x/energy/energy_seg_25.png) 2x)!important}
+.hud-supply-seg-depleted{background-image:image-set(url(v3/1x/energy/energy_seg_depleted.png) 1x,url(v3/2x/energy/energy_seg_depleted.png) 2x)!important}
+#supCells i.pop::after{content:"";position:absolute;left:2px;top:-1px;width:24px;height:24px;background:url(v3/2x/energy/energy_sparkle_01.png) 0 0/24px 24px;mix-blend-mode:screen;pointer-events:none;animation:v3spark .32s steps(1) both}
+@keyframes v3spark{0%{background-image:url(v3/2x/energy/energy_sparkle_01.png)}25%{background-image:url(v3/2x/energy/energy_sparkle_02.png)}50%{background-image:url(v3/2x/energy/energy_sparkle_03.png)}75%{background-image:url(v3/2x/energy/energy_sparkle_04.png);opacity:1}100%{opacity:0}}
+/* top bar: v3 score/timer plates, crowns, timer pulse in the last 10 s and overtime */
+#hud .side{clip-path:none!important;border:0!important;box-shadow:none!important;background:image-set(url(v3/1x/plates/score_plate_player.png) 1x,url(v3/2x/plates/score_plate_player.png) 2x) center/100% 100% no-repeat!important;height:44px;padding:0 16px}
+#hud .side.enemy{background-image:image-set(url(v3/1x/plates/score_plate_enemy.png) 1x,url(v3/2x/plates/score_plate_enemy.png) 2x)!important}
+#clock{clip-path:none!important;border:0!important;box-shadow:none!important;background:image-set(url(v3/1x/plates/timer_plate.png) 1x,url(v3/2x/plates/timer_plate.png) 2x) center/100% 100% no-repeat!important;min-width:96px;height:44px}
+#clock.ot #time,#clock.last10 #time{color:#ffd061;animation:v3pulse .9s ease-in-out infinite}#clock.ot #time{color:#ff8a1e}
+@keyframes v3pulse{50%{transform:scale(1.14);text-shadow:0 0 12px #ff8a1e}}
+#hud .crowns{clip-path:none!important;width:30px;height:30px;background:image-set(url(v3/1x/crowns/crown_red.png) 1x,url(v3/2x/crowns/crown_red.png) 2x) center/30px 30px no-repeat!important;color:#fff!important;font-size:13px;padding-top:6px;box-sizing:border-box;text-shadow:0 1px 1px #000a}
+#hud .side.you .crowns{background-image:image-set(url(v3/1x/crowns/crown_blue.png) 1x,url(v3/2x/crowns/crown_blue.png) 2x)!important}
+@media (prefers-reduced-motion:reduce){#clock.ot #time,#clock.last10 #time,#supCells i.pop::after{animation:none}}

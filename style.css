@@ -351,3 +351,9 @@ body.fxLow .lobby .layer,body.fxLow .lobby .dust,body.fxLow .ctaShine,body.fxLow
 #invite .netBox{animation:toastIn .4s cubic-bezier(.2,1.4,.4,1) both;border-color:#ffd23a88;box-shadow:0 0 40px #ffd23a22}
 @media (prefers-reduced-motion:reduce){.radar .sweep,.radar .blip,.dot.on::after,.toast,#invite .netBox{animation:none}}
 body.fxLow .radar .blip,body.fxLow .dot.on::after{animation:none}
+
+/* connection quality bars + reconnect countdown */
+.net .bars{display:inline-flex;align-items:flex-end;gap:2px;height:11px;margin-right:5px;vertical-align:-1px}.net .bars b{width:3px;background:#ffffff33;border-radius:1px}
+.net .bars b:nth-child(1){height:3px}.net .bars b:nth-child(2){height:5px}.net .bars b:nth-child(3){height:8px}.net .bars b:nth-child(4){height:11px}
+.net .bars.b1 b:nth-child(-n+1),.net .bars.b2 b:nth-child(-n+2),.net .bars.b3 b:nth-child(-n+3),.net .bars.b4 b{background:currentColor}
+#netOverlay .cd{display:block;margin-top:8px;font:700 30px/1 "Chakra Petch",system-ui;color:#ffd23a;font-style:normal;letter-spacing:.06em}

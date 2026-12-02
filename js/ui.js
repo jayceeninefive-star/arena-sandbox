@@ -27,10 +27,15 @@ function newBattle(mode, o = {}) { S.advAcc = 0;
 // ---------- layout
 const FRAME = { mx: 1.5, my: 2.5 };
 let L = { ts: 20, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
+const AB = {}; function arenaBack(img) { // cached once per size/art: cover-fit, blurred, darkened copy of the arena art
+  const k = img.src + L.w + 'x' + L.h; if (AB.k === k) return AB.c; const w = Math.max(64, Math.round(L.w / 4)), h = Math.max(64, Math.round(L.h / 4)), cc = AB.c || document.createElement('canvas'); cc.width = w; cc.height = h; const g = cc.getContext('2d');
+  const sc = Math.max(w / img.width, h / img.height); g.filter = 'blur(6px) brightness(.55) saturate(1.1)'; g.drawImage(img, (w - img.width * sc) / 2, (h - img.height * sc) / 2, img.width * sc, img.height * sc); g.filter = 'none';
+  const gr = g.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); AB.k = k; AB.c = cc; return cc; }
 function resize() {
   const r = cv.getBoundingClientRect(); L.dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(r.width * L.dpr); cv.height = Math.round(r.height * L.dpr); L.w = r.width; L.h = r.height;
-  L.ts = Math.min(r.width / (E.W + 2 * FRAME.mx), r.height / (E.H + 2 * FRAME.my)); L.ox = (r.width - L.ts * E.W) / 2; L.oy = (r.height - L.ts * E.H) / 2;
+  // fill the viewport: the arena art bleeds 1.5/2.5 tiles past the board, so only a thin rim is reserved
+  L.ts = Math.min(r.width / (E.W + .7), r.height / (E.H + 1.6)); L.ox = (r.width - L.ts * E.W) / 2; L.oy = (r.height - L.ts * E.H) / 2;
 }
 const sx = x => L.ox + x * L.ts, sy = y => L.oy + (E.H - y) * L.ts;
 const MUZ = () => window.ARENA_MUZZLE || {};
@@ -368,7 +373,7 @@ function draw() {
   c.fillStyle = '#0d1117'; c.fillRect(0, 0, L.w, L.h);
   if (VFX.shake > .01 && !S.noShake) { const a = VFX.shake * VFX.shake * ts * .3, t = VFX.t; c.translate(a * (Math.sin(t * 53) * .6 + Math.sin(t * 31.7) * .4), a * (Math.sin(t * 47.3) * .6 + Math.sin(t * 23.9) * .4) * .8); } // smooth (not per-frame random) shake
   const sunset = !S.classicArena && ART.extra.arena_sunset, arena = sunset || ART.extra.arena_combat || ART.extra.arena_desert;
-  if (arena) { c.fillStyle = sunset ? '#9a5a34' : '#3a2614'; c.fillRect(0, 0, L.w, L.h); c.drawImage(arena, sx(-FRAME.mx), sy(E.H + FRAME.my), ts * (E.W + 2 * FRAME.mx), ts * (E.H + 2 * FRAME.my)); if (sunset) { if (FXHI()) drawRiverShimmer(); } else drawChasmFx(); drawDecals(); }
+  if (arena) { c.fillStyle = sunset ? '#9a5a34' : '#3a2614'; c.fillRect(0, 0, L.w, L.h); if (L.w > ts * (E.W + 3.2)) c.drawImage(arenaBack(arena), 0, 0, L.w, L.h); /* wide screens: soft blurred backdrop of the same art, not flat side bars */ c.drawImage(arena, sx(-FRAME.mx), sy(E.H + FRAME.my), ts * (E.W + 2 * FRAME.mx), ts * (E.H + 2 * FRAME.my)); if (sunset) { if (FXHI()) drawRiverShimmer(); } else drawChasmFx(); drawDecals(); }
   if (FXHI()) drawLight();
   const bg = !arena && ART.extra.arena_bg;
   if (arena) { } else if (bg) { c.drawImage(bg, sx(0), sy(E.H), ts * E.W, ts * E.H); if (!DECOR || DECOR.ts !== ts || DECOR.dpr !== L.dpr) buildDecor(); c.drawImage(DECOR.cv, sx(0), sy(E.H), ts * E.W, ts * E.H); drawRiverShimmer(); } else {
@@ -690,7 +695,7 @@ function hud() {
   $('eEnergy').style.width = (p1.energy * 10) + '%'; $('eEnergyN').textContent = Math.floor(p1.energy + 1e-9);
   $('yCrowns').textContent = p0.crowns; $('eCrowns').textContent = p1.crowns;
   const tl = b.timeLeft, m = Math.floor(tl / 60), s = Math.floor(tl % 60);
-  $('time').textContent = (b.opts.noClock ? '' : '') + `${m}:${String(s).padStart(2, '0')}`;
+  $('time').textContent = (b.opts.noClock ? '' : '') + `${m}:${String(s).padStart(2, '0')}`; $('clock').classList.toggle('ot', !!b.overtime); $('clock').classList.toggle('last10', !b.overtime && b.clock > 170);
   const em = b.energyMult(); $('mult').textContent = (b.overtime ? 'Overtime ' : '') + (em > 1 ? em + 'x supply' : '') + (b.opts.noClock ? (em > 1 || b.overtime ? ' · ' : '') + 'clock paused' : '') + (S.speed !== 1 ? ` · ${S.speed === 0 ? 'paused' : S.speed + 'x'}` : '');
 }
 function banner(t, ms = 1400) { const el = $('banner'); el.textContent = t; el.classList.add('show'); clearTimeout(banner._t); banner._t = setTimeout(() => el.classList.remove('show'), ms); }
@@ -794,7 +799,8 @@ document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click
 $('btnMenu').addEventListener('click', () => { if (S.net && !S.b.over) { if (!confirm('Leave the online match? It counts as a loss.')) return; OL.leave(true); } show('home'); });
 $('resAgain').addEventListener('click', () => { if (S.mode === 'online') { OL.rematch(); return; } newBattle(S.mode); evSeen = 0; hideAll(); });
 $('resHome').addEventListener('click', () => { if (S.mode === 'online') OL.leave(); show('home'); });
-function handScale() { const k = Math.max(.6, Math.min(1.06, (window.innerWidth - 104) / 4 / 72)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
+function handScale() { const land = window.innerWidth > window.innerHeight && window.innerWidth >= 700; // ~25% smaller hand in portrait; side hand (2x2) in landscape sized by height
+  const k = land ? Math.max(.62, Math.min(1.05, (window.innerHeight - 150) / 2 / 125)) : Math.max(.55, Math.min(.8, (window.innerWidth - 72) / 4 / 76)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
 handScale();
 // ---------- settings
 function syncSettings() { document.body.classList.toggle('fxLow', S.effects === 'low'); [...$('aiSeg').children].forEach(x => x.classList.toggle('on', +x.dataset.lv === S.aiLevel)); [...$('fxSeg').children].forEach(x => x.classList.toggle('on', x.dataset.fx === (S.effects || 'high'))); syncAudioUi(); }
@@ -811,7 +817,8 @@ const OL = {
   host() { this.cancel(); this.peerCode = null; this.isHost = true; this.code = N.code5(); this.room(); this.connect(); },
   join(code) { code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 5) { this.err('Enter the 5-character room code'); return; } this.cancel(); this.peerCode = null; this.isHost = false; this.code = code; this.room(); this.connect(); },
   room() { this.err(''); $('olMain').classList.add('hidden'); $('olRoom').classList.remove('hidden'); $('olShowCode').textContent = this.code; $('olShare').classList.toggle('hidden', !this.isHost); this.status(this.isHost ? 'Opening room…' : 'Joining room…'); },
-  connect() { const t = this.tr = N.makeTransport(this.code, this.isHost); this.state = 'lobby'; this.lastHeard = 0; this.lostAt = 0;
+  connect() { const t = this.tr = N.makeTransport(this.code, this.isHost); this.state = 'lobby'; this.lastHeard = 0; this.lostAt = 0; $('olRetry').classList.add('hidden');
+    clearTimeout(this.cto); if (!this.isHost) this.cto = setTimeout(() => { if (this.tr === t && this.state === 'lobby' && !this.lastHeard) { this.status("Can't reach the room. Check the code, or the network may block direct links (common on mobile data). Try Wi-Fi, then Retry."); $('olRetry').classList.remove('hidden'); } }, 15000);
     t.onready = () => { if (this.tr === t && this.state === 'lobby') this.status('Waiting for an opponent. Send them the code or link.'); };
     t.onopen = () => this.chanOpen(t);
     t.onmsg = m => { if (this.tr === t) this.onmsg(m); };
@@ -857,15 +864,20 @@ const OL = {
     while (S.acc >= E.DT && n < 8 * fast) { if (!Ls.canStep()) { Ls.waiting++; S.acc = Math.min(S.acc, E.DT * 2); break; } Ls.step(); S.acc -= E.DT; n++; }
     if (S.acc > .5 * fast) S.acc = .5 * fast; },
   netUi() { const el = $('netInfo'), on = S.mode === 'online' && !!S.net; el.classList.toggle('hidden', !on); if (!on) { $('netOverlay').classList.add('hidden'); return; }
-    const lost = !!this.lostAt, r = Math.round(this.rtt); el.textContent = lost ? 'offline' : r ? r + ' ms' : '· · ·'; el.className = 'net ' + (lost ? 'bad' : r > 180 ? 'mid' : 'good');
+    const lost = !!this.lostAt, r = Math.round(this.rtt); const bars = lost ? 0 : !r ? 2 : r < 90 ? 4 : r < 160 ? 3 : r < 260 ? 2 : 1; el.innerHTML = `<i class="bars b${bars}"><b></b><b></b><b></b><b></b></i>${lost ? 'offline' : r ? r + ' ms' : '· · ·'}`; el.title = 'Connection quality'; el.className = 'net ' + (lost ? 'bad' : r > 180 ? 'mid' : 'good');
     const Ls = S.net, stall = !lost && !S.b.over && Ls && Ls.stuckAt && Date.now() - Ls.stuckAt > 10000, broken = !S.b.over && Ls && Ls.broken; // N2: peer answers pings but sends no frames
     if (stall !== this.stallShown || broken !== this.brokenShown) { this.stallShown = stall; this.brokenShown = broken; const box = $('netOverlay');
       box.querySelector('b').textContent = broken ? 'Match out of sync' : stall ? 'Opponent not responding' : 'Connection lost';
       box.querySelector('span').textContent = broken ? 'The two games drifted apart and could not be repaired. Leave and start a rematch.' : stall ? 'They are connected but not playing. Wait, claim the win, or leave.' : 'Reconnecting to your opponent… the match resumes where it stopped.';
       $('netClaim').classList.toggle('hidden', !stall); }
+    if (lost && !stall && !broken) { const left = Math.max(0, 60 - Math.floor((performance.now() - this.lostAt) / 1000)); $('netOverlay').querySelector('span').innerHTML = `Reconnecting to your opponent… the match resumes where it stopped.<em class="cd">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</em>`; }
     $('netOverlay').classList.toggle('hidden', !(lost || stall || broken) || S.b.over); },
 };
 $('olCreate').addEventListener('click', () => OL.host());
+$('olRetry').addEventListener('click', () => { const c = OL.code; if (c && c.length === 5) OL.join(c); });
+// iOS/Android tab backgrounding: rAF stops while hidden; on return, nudge the link and ask the peer to resend frames so lockstep catches up at once
+document.addEventListener('visibilitychange', () => { if (document.hidden || !S.net || !OL.tr || S.b.over) return; last = performance.now();
+  try { S.net.send({ k: 'rs', t: S.net.T }); } catch (e) { } if (OL.lastHeard && performance.now() - OL.lastHeard > 3000 && OL.tr.reconnectNow) OL.tr.reconnectNow(); });
 $('olJoinBtn').addEventListener('click', () => OL.join($('olCode').value));
 $('olCode').addEventListener('keydown', e => { if (e.key === 'Enter') OL.join($('olCode').value); });
 $('olCode').addEventListener('input', e => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); if (v !== e.target.value) e.target.value = v; OL.err(''); });

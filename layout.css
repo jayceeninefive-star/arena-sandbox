@@ -1,0 +1,35 @@
+/* ===== screen utilisation pass: compact top bar, ~25% smaller hand, slim energy bar, side hand in landscape ===== */
+#hud{height:40px;padding:3px 6px;gap:6px}
+#hud .side{height:32px!important;padding:0 10px!important;max-width:240px}
+#hud .side .lbl{font-size:11px}
+#hud .side.enemy .ebar{max-width:90px}
+#clock{height:34px!important;min-width:78px!important}
+#time{font-size:19px}
+#hud .crowns{width:24px!important;height:24px!important;background-size:24px 24px!important;font-size:11px!important;padding-top:5px!important}
+#hud .icon{width:32px;height:32px;font-size:15px}
+#bottom{grid-template-columns:46px 1fr;grid-template-rows:auto 28px;gap:2px 6px;padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+#hand{min-height:0;gap:4px}
+#nextCard{width:calc(72px*.52);height:calc(92px*.52)}#nextCard .hc{--k:.52}
+#next{padding-bottom:2px;gap:1px}#next .hud-card-next-tag{transform:scale(.8);transform-origin:50% 100%}
+#energyRow.supply{height:28px}
+#energyN{width:30px!important;height:30px!important;background-size:contain!important}
+#supBadge{transform:scale(.72);transform-origin:50% 50%}
+#energyBar{width:250px!important;height:24px!important;background-size:250px 24px!important;padding:0 8px!important}
+#supCells{width:234px!important}
+.hud-supply-seg-full,.hud-supply-seg-filling-75,.hud-supply-seg-filling-50,.hud-supply-seg-filling-25,.hud-supply-seg-depleted{width:23.4px!important;height:15px!important;background-size:23.4px 15px!important}
+#supCells i.pop::after{width:18px;height:18px;background-size:18px 18px;left:3px;top:-2px}
+/* landscape / desktop: board on the left, the hand stacked at the side */
+@media (orientation:landscape) and (min-width:700px){
+  #game{display:grid!important;grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr)}
+  #hud{grid-column:1/3}
+  #cv{grid-column:1;grid-row:2;width:100%;height:100%;min-height:0}
+  #bottom{grid-column:2;grid-row:2;height:auto!important;display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:10px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 12px;border-top:0!important;border-left:2px solid var(--edge,#2a3540);box-shadow:-8px 0 18px #0009}
+  #bottom::before{left:-2px;right:auto;top:0;bottom:0;width:2px;height:auto;background:linear-gradient(transparent,var(--teal) 20%,var(--teal) 80%,transparent)}
+  #hand{display:grid!important;grid-template-columns:repeat(2,auto);gap:10px;justify-content:center}
+  #next{flex-direction:row;gap:8px;padding:0}
+  #energyRow.supply{height:30px}
+  #energyBar{width:190px!important;background-size:190px 24px!important}
+  #supCells{width:174px!important}
+  .hud-supply-seg-full,.hud-supply-seg-filling-75,.hud-supply-seg-filling-50,.hud-supply-seg-filling-25,.hud-supply-seg-depleted{width:17.4px!important;background-size:17.4px 15px!important}
+}
+@media (orientation:landscape) and (min-width:700px){#nextCard{width:calc(72px*.72);height:calc(92px*.72)}#nextCard .hc{--k:.72}#hud .side{flex:0 1 260px}}
