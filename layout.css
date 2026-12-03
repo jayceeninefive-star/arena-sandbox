@@ -101,3 +101,4 @@ html.android #bottom{padding-bottom:calc(4px + min(env(safe-area-inset-bottom), 
 @media (max-width:360px){.grid.deck .card.hc{--k:.83}.grid .card.hc{--k:.74}.grid{gap:8px 4px;padding:6px 2px}} /* 320px: deck row of 4 fits */
 #supCells{gap:3px!important}#supCells i{flex:1 1 0!important;min-width:0!important;width:auto!important;background-size:100% 100%!important} /* 10 cells + 9 gaps always fit the bar (10th cell was clipped) */
 @media (orientation:landscape) and (min-width:700px) and (max-height:560px){#bottom{gap:5px!important;padding-top:4px!important;padding-bottom:4px!important}#hand{gap:6px!important}#nextCard{width:calc(72px*.6);height:calc(92px*.6)}#nextCard .hc{--k:.6}}
+#energyBar{padding:0 8px 0 15px!important} /* first cell clear of the supply badge */

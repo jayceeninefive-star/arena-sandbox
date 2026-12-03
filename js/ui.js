@@ -20,7 +20,7 @@ const S = {
 function newBattle(mode, o = {}) { S.advAcc = 0;
   S.mode = mode; const online = mode === 'online';
   S.b = new E.Battle({ decks: o.decks || S.decks, seed: o.seed || ((Date.now() & 0xffff) || 1), tripleOT: true });
-  S.ai = new A.AI(S.b, 1, S.aiLevel); S.aiOn = !online; S.me = online ? o.me : 0; S.net = null;
+  styPreload(S.b); S.ai = new A.AI(S.b, 1, S.aiLevel); S.aiOn = !online; S.me = online ? o.me : 0; S.net = null;
   cv.classList.remove('ending'); S.drill = null; S.demo = null; S.inspect = 0; S.hover = 0; S.sel = -1; S.spawn = null; S.speed = 1; S.handKey = ''; S.resultShown = false; S.lastEn = -1; S.prevHand = null; S.supKey = ''; S.chipKey = ''; S.acc = 0; clearTimeout(S.resT);
   document.body.classList.toggle('online', online);
 }
@@ -467,7 +467,9 @@ function levelBadge(x, y, side) { const c = ctx, ts = L.ts, r = ts * .36, px = s
 function drawRubble(e) { const c = ctx, h = e.s.foot / 2; const f0 = FALL.get(e.id), k = f0 === undefined ? 1 : Math.min(1, (VFX.t - f0) / .7);
   if (k < 1) { const im0 = ART.extra[`towers3d/${e.towerKind === 'keep' ? 'keep' : 'guard'}_${e.side ? 'red' : 'blue'}_damaged`] || ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_damaged`]; if (im0) { const wd = h * 2 * 1.28, ht = wd * im0.height / im0.width, sink = k * k * ht * .6; c.save(); c.globalAlpha = 1 - k; c.beginPath(); c.rect(sx(e.x - wd), sy(e.y - h + ht + 1), wd * 2 * L.ts, (ht + 1) * L.ts + L.ts * .1); c.clip(); c.drawImage(im0, sx(e.x - wd / 2) + rnd(-2, 2), sy(e.y - h + ht - sink) + L.ts * .1, wd * L.ts, ht * L.ts); c.restore(); } c.globalAlpha = k; }
   try { drawRubble0(e, h); } finally { c.globalAlpha = 1; } }
-function drawRubble0(e, h) { const c = ctx; const col = e.side ? 'red' : 'blue', img = (e.towerKind === 'keep' && ART.extra[`towers3d/rubble_keep_${col}`]) || ART.extra[`towers3d/rubble_${col}`] || /* Des rubble v2: keep (foot 4) has its own ruin */ ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_destroyed`]; if (img) { const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + L.ts * .1, wd * L.ts, ht * L.ts); return; } c.fillStyle = '#5a5a55'; c.fillRect(sx(e.x - h * .8), sy(e.y + h * .5), h * 1.6 * L.ts, h * L.ts); }
+function drawRubble0(e, h) { const c = ctx; const col = e.side ? 'red' : 'blue', img = (e.towerKind === 'keep' && ART.extra[`towers3d/rubble_keep_${col}`]) || ART.extra[`towers3d/rubble_${col}`] || /* Des rubble v2: keep (foot 4) has its own ruin */ ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_destroyed`]; if (img) { const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; const X0 = sx(e.x - wd / 2), Y0 = sy(e.y - h + ht) + L.ts * .1; c.drawImage(img, X0, Y0, wd * L.ts, ht * L.ts);
+    const sm = img.width === 384 && ART.extra['towers3d/smoke_loop']; if (sm) { const kx = wd * L.ts / 384, ky = ht * L.ts / 384, f = Math.floor((VFX.t + (e.x * 7 % 1)) * 10) % 8; // Des smoke loop (8 f, 10 fps), pivot (124.62,229.16) on the rubble pivot (192,303)
+      c.save(); c.globalAlpha *= .7; c.drawImage(sm, f * 256, 0, 256, 256, X0 + (192 - 124.62) * kx, Y0 + (303 - 229.16) * ky, 256 * kx, 256 * ky); c.restore(); } return; } c.fillStyle = '#5a5a55'; c.fillRect(sx(e.x - h * .8), sy(e.y + h * .5), h * 1.6 * L.ts, h * L.ts); }
 const SHOOTERS = new Set(['bowman', 'bonecaller', 'rifler', 'pyromancer', 'dartling']);
 const VEHICLE = new Set(['tusker', 'lancer', 'bombcol', 'frostlump', 'fusebones']), ROTOR = new Set(['emberdrake', 'ashwyrm', 'garg', 'biggarg', 'beamdrake', 'ashling', 'flutter']);
 // route-B rig sheets (art/rb): pick anim + frame from sim state so the shot frame lands exactly on the sim's attack tick
@@ -475,6 +477,11 @@ const VEHICLE = new Set(['tusker', 'lancer', 'bombcol', 'frostlump', 'fusebones'
 const STY_ON = !!window.ARENA_DEV && (/[?&]sty=1/.test(location.search) || (() => { try { return localStorage.getItem('arena.sty') === '1'; } catch (e) { return false; } })());
 const RBM = Object.assign({}, window.ARENA_RB || {}, STY_ON ? (window.ARENA_RB_STY || {}) : {});
 const rbKey = (m, uid) => (m.sty ? 'rb_sty/' : 'rb/') + uid;
+// stylized atlases are big (~45 MB decoded each): load only the units a match uses, half-size (_m) on phones / DPR>=2; source rects scale by im._k
+const STY_MOB = (() => { try { return matchMedia('(pointer:coarse)').matches || (window.devicePixelRatio || 1) >= 2; } catch (e) { return true; } })(), STY_REQ = new Set();
+function styLoad(uid) { const m = STY_ON && RBM[uid]; if (!m || !m.sty || STY_REQ.has(uid)) return; STY_REQ.add(uid);
+  for (const col of ['blue', 'red']) { const im = new Image(); im.onload = () => { im._k = STY_MOB ? .5 : 1; ART.extra['rb_sty/' + uid + '_' + col] = im; }; im.src = 'art/rb_sty/' + uid + '_' + col + (STY_MOB ? '_m' : '') + '.webp'; } }
+function styPreload(b) { try { if (!STY_ON || !b) return; } catch (e) { return; } for (const p of b.players) for (const id of p.deck || []) { const c = D.CARD[id]; if (!c || !c.unit) continue; styLoad(c.unit); const us = D.UNITS[c.unit]; if (us && us.spawn) styLoad(us.spawn.u); if (us && us.deathSpawn) styLoad(us.deathSpawn.u); } }
 const RB_BACK = (d, m) => !(m && m.sty) && (d === 'N' || d === 'NE'); // painted back-view rows are drawn mirrored (that art faces the other way); stylized @2 sets are authored true to their names
 function rbFrame(e, s, st, m) {
   const A = m.anims; let dir = st.up ? 'N' : 'S';
@@ -498,7 +505,7 @@ function rbFrame(e, s, st, m) {
 }
 function drawDead() { const c = ctx;
   for (const d of VFX.dead) { if (d.rb) { const a = d.rb.anims.death, n = a.n[d.dir], fr = Math.floor(d.t * a.fps); if (fr >= n) continue; const k = L.ts / d.rb.tile, cw = d.rb.cw, ch = d.rb.ch;
-      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (RB_BACK(d.dir, d.rb) ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw, a.row[d.dir] * ch, cw, ch, -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
+      c.save(); c.translate(sx(d.x), sy(d.y) + d.rb.py * k * 0 + L.ts * .1); c.scale(d.face * (RB_BACK(d.dir, d.rb) ? -1 : 1), 1); c.drawImage(d.rbI, fr * cw * (d.rbI._k || 1), a.row[d.dir] * ch * (d.rbI._k || 1), cw * (d.rbI._k || 1), ch * (d.rbI._k || 1), -d.rb.px * k, -d.rb.py * k, cw * k, ch * k); c.restore(); continue; } const fr = Math.min((d.nf || 6) - 1, Math.floor(d.t / .085)), a = d.t < .9 ? 1 : Math.max(0, 1 - (d.t - .9) / .5);
     const px = sx(d.x), py = sy(d.y + (d.air ? .55 * Math.max(0, 1 - d.t * 2) : 0)) + ctx.canvas.height * 0;
     c.save(); c.globalAlpha = a; c.translate(px, py + d.h * .08); c.scale(d.face, 1); c.rotate(Math.min(1, d.t * 3) * .25); c.drawImage(d.sh, fr * 128, 256, 128, 128, -d.w / 2, -d.h * .903, d.w, d.h); c.restore(); }
   c.globalAlpha = 1; }
@@ -610,14 +617,14 @@ function drawEnt(e) {
     const rot = Math.max(-.22, Math.min(.22, lean)), cR = Math.cos(rot), sR = Math.sin(rot), toScr = (lx, ly) => [px + lx * st.face * cR - ly * sR, py + lx * st.face * sR + ly * cR];
     setTorso(st, ...toScr(0, -HH * .45));
     c.save(); c.globalAlpha = e.deploy > 0 ? .45 + .25 * Math.sin(VFX.t * 14) : (e.hidden ? .45 : 1) * XR; const ga = c.globalAlpha; c.translate(px, py); c.rotate(rot); c.scale(st.face, 1);
-    const rbm = RBM[e.uid], rbI = rbm && (ART.extra[rbKey(rbm, e.uid) + (e.side ? '_red' : '_blue')] || ART.extra[rbKey(rbm, e.uid) + '_blue']);
+    const rbm = RBM[e.uid]; if (rbm && rbm.sty) styLoad(e.uid); const rbI = rbm && (ART.extra[rbKey(rbm, e.uid) + (e.side ? '_red' : '_blue')] || ART.extra[rbKey(rbm, e.uid) + '_blue']);
     if (rbI) { const f = rbFrame(e, s, st, rbm), k = ts / rbm.tile * pk, cw = rbm.cw, ch = rbm.ch; st.rb = rbm; st.rbI = rbI; st.rbDir = f.dir;
       { const ma = MUZ()[e.uid], mr = ma && (rbm.sty ? ma.rbs : ma.rb), ar = mr && mr[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
         if (a) { const mx = a[0] * cw * k * (RB_BACK(f.dir, rbm) ? -1 : 1), my = a[1] * ch * k * breathe; setMuzzle(st, ...toScr(mx, my)); st.mzL = [mx, my]; } setTorso(st, ...toScr(0, -rbm.py * k * .55)); }
       if (RB_BACK(f.dir, rbm)) c.scale(-1, 1); // back view art faces the other way
       { const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : 0; c.scale(1 + hit * .09 + popSq - step * .6, (1 - hit * .1 - popSq * .8 + step) * breathe); }
-      c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); rimDraw(c, rbI, st.face * (RB_BACK(f.dir, rbm) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k);
-      if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, hit) * .55; c.drawImage(rbI, f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); c.globalCompositeOperation = 'source-over'; }
+      const q = rbI._k || 1; c.drawImage(rbI, f.fr * cw * q, f.row * ch * q, cw * q, ch * q, -rbm.px * k, -rbm.py * k, cw * k, ch * k); if (!rbm.sty) rimDraw(c, rbI, st.face * (RB_BACK(f.dir, rbm) ? -1 : 1), f.fr * cw, f.row * ch, cw, ch, -rbm.px * k, -rbm.py * k, cw * k, ch * k); // stylized art has baked rim light (and a tinted rim copy would triple its memory)
+      if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, hit) * .55; c.drawImage(rbI, f.fr * cw * q, f.row * ch * q, cw * q, ch * q, -rbm.px * k, -rbm.py * k, cw * k, ch * k); c.globalCompositeOperation = 'source-over'; }
       if (RB_BACK(f.dir, rbm)) c.scale(-1, 1);
       { const since = e.lastAtk != null ? S.b.t - e.lastAtk : 99; if (since < .09 && st.mzL) muzzleFlash(c, st.mzL[0], st.mzL[1], cw * k * .9, 1 - since / .09, RB_BACK(f.dir, rbm)); }
       c.restore(); c.globalAlpha = 1;

@@ -80,7 +80,7 @@ function cardImg(card) {
 function probe(onDone) {
   const list = new Set(root.ARENA_ART || []); const extra = root.ArenaArt.extra; let left = 0; let total = 0; const done = () => { left--; try { root.ArenaArt.onProgress && root.ArenaArt.onProgress(total - left, total); } catch (e) { } if (left <= 0 && onDone) onDone(); };
   D.CARDS.forEach(c => { const f = 'cards/' + c.id + '.png'; if (!list.has(f)) return; left++; const im = new Image(); im.onload = () => { icons[c.id] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
-  list.forEach(f => { if (f.startsWith('cards/') || f.startsWith('units-back/') || f.startsWith('spells/') || f.startsWith('portraits/') || f === 'app_icon.png') return; const n = f.replace(/\.(png|webp|jpg)$/, ''); left++; const im = new Image(); im.onload = () => { extra[n] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
+  list.forEach(f => { if (f.startsWith('cards/') || f.startsWith('units-back/') || f.startsWith('spells/') || f.startsWith('portraits/') || f.startsWith('rb_sty/') || f === 'app_icon.png') return; /* rb_sty: loaded on demand per match (ui.js styLoad) */ const n = f.replace(/\.(png|webp|jpg)$/, ''); left++; const im = new Image(); im.onload = () => { extra[n] = im; done(); }; im.onerror = done; im.src = 'art/' + f; });
   total = left; if (!left && onDone) onDone();
 }
 root.ArenaArt = { cardImg, cardHtml, glyph, shade, probe, icons, extra: {} };
