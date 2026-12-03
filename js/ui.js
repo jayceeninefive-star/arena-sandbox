@@ -464,7 +464,7 @@ function levelBadge(x, y, side) { const c = ctx, ts = L.ts, r = ts * .36, px = s
 function drawRubble(e) { const c = ctx, h = e.s.foot / 2; const f0 = FALL.get(e.id), k = f0 === undefined ? 1 : Math.min(1, (VFX.t - f0) / .7);
   if (k < 1) { const im0 = ART.extra[`towers3d/${e.towerKind === 'keep' ? 'keep' : 'guard'}_${e.side ? 'red' : 'blue'}_damaged`] || ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_damaged`]; if (im0) { const wd = h * 2 * 1.28, ht = wd * im0.height / im0.width, sink = k * k * ht * .6; c.save(); c.globalAlpha = 1 - k; c.beginPath(); c.rect(sx(e.x - wd), sy(e.y - h + ht + 1), wd * 2 * L.ts, (ht + 1) * L.ts + L.ts * .1); c.clip(); c.drawImage(im0, sx(e.x - wd / 2) + rnd(-2, 2), sy(e.y - h + ht - sink) + L.ts * .1, wd * L.ts, ht * L.ts); c.restore(); } c.globalAlpha = k; }
   try { drawRubble0(e, h); } finally { c.globalAlpha = 1; } }
-function drawRubble0(e, h) { const c = ctx; const img = ART.extra[`towers3d/rubble_${e.side ? 'red' : 'blue'}`] || ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_destroyed`]; if (img) { const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + L.ts * .1, wd * L.ts, ht * L.ts); return; } c.fillStyle = '#5a5a55'; c.fillRect(sx(e.x - h * .8), sy(e.y + h * .5), h * 1.6 * L.ts, h * L.ts); }
+function drawRubble0(e, h) { const c = ctx; const col = e.side ? 'red' : 'blue', img = (e.towerKind === 'keep' && ART.extra[`towers3d/rubble_keep_${col}`]) || ART.extra[`towers3d/rubble_${col}`] || /* Des rubble v2: keep (foot 4) has its own ruin */ ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_destroyed`]; if (img) { const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + L.ts * .1, wd * L.ts, ht * L.ts); return; } c.fillStyle = '#5a5a55'; c.fillRect(sx(e.x - h * .8), sy(e.y + h * .5), h * 1.6 * L.ts, h * L.ts); }
 const SHOOTERS = new Set(['bowman', 'bonecaller', 'rifler', 'pyromancer', 'dartling']);
 const VEHICLE = new Set(['tusker', 'lancer', 'bombcol', 'frostlump', 'fusebones']), ROTOR = new Set(['emberdrake', 'ashwyrm', 'garg', 'biggarg', 'beamdrake', 'ashling', 'flutter']);
 // route-B rig sheets (art/rb): pick anim + frame from sim state so the shot frame lands exactly on the sim's attack tick
@@ -698,7 +698,7 @@ function renderHand(force) {
     p.hand.forEach((id, i) => { const el = cardEl(D.CARD[id], (i === S.sel ? 'sel' : '') + (prev.length && prev[i] !== id ? ' fresh' : '')); el.addEventListener('pointerdown', ev => { ev.preventDefault(); S.spawn = null; S.sel = S.sel === i ? -1 : i; S.drag = { card: id, idx: i, moved: false }; S.handKey = ''; }); h.appendChild(el); });
     const nx = $('nextCard'); nx.innerHTML = ''; const nc = D.CARD[p.queue[0]]; if (nc) nx.appendChild(cardEl(nc, 'small'));
   }
-  [...$('hand').children].forEach((el, i) => { const poor = D.CARD[p.hand[i]].cost > p.energy + 1e-9; el.classList.toggle('poor', poor); setCardState(el, i === S.sel ? 'selected' : poor ? 'low_supply' : 'normal'); if (poor) { const k = Math.max(0, Math.min(1, p.energy / D.CARD[p.hand[i]].cost)); const bar = el.querySelector('.chg i'); if (bar) bar.style.transform = `scaleX(${k.toFixed(3)})`; } });
+  [...$('hand').children].forEach((el, i) => { const rf = p.ready ? Math.max(0, p.ready[i] - S.b.t) : 0; el.classList.toggle('refill', rf > 0); el.style.setProperty('--rf', (rf / 1.0).toFixed(3)); const poor = rf > 0 || D.CARD[p.hand[i]].cost > p.energy + 1e-9; el.classList.toggle('poor', poor); setCardState(el, i === S.sel ? 'selected' : poor ? 'low_supply' : 'normal'); if (poor) { const k = Math.max(0, Math.min(1, p.energy / D.CARD[p.hand[i]].cost)); const bar = el.querySelector('.chg i'); if (bar) bar.style.transform = `scaleX(${k.toFixed(3)})`; } });
 }
 function hud() {
   const b = S.b, p0 = b.players[0], p1 = b.players[1];
@@ -727,7 +727,7 @@ function tryPlace(p) {
   if (S.net) { const a = toActual(q), p = S.b.players[S.me]; const ok = !S.b.over && p.hand.includes(card.id) && p.energy + 1e-9 >= card.cost && S.b.canDeployAt(S.me, card, a.x, a.y);
     r = ok ? { ok: true } : { ok: false, why: p.energy + 1e-9 < card.cost ? 'energy' : 'bad spot' }; if (ok) { S.net.queue(card.id, a.x, a.y); OL.marks.push({ x: q.x, y: q.y, t: 0 }); sfx('ui_tap', { vol: .4 }); } }
   else r = S.b.play(0, card.id, q.x, q.y);
-  if (!r.ok) { banner(r.why === 'energy' ? 'Not enough supply' : r.why === 'bad spot' ? "Can't deploy there" : r.why, 700); sfx('ui_error', { vol: .6 }); buzz(1); }
+  if (!r.ok) { banner(r.why === 'energy' ? 'Not enough supply' : r.why === 'bad spot' ? "Can't deploy there" : r.why === 'refill' ? 'Card not ready yet' : r.why, 700); sfx('ui_error', { vol: .6 }); buzz(1); }
   else { S.sel = -1; S.handKey = ''; }
   return r.ok;
 }
@@ -860,10 +860,16 @@ const OL = {
     if (m.k === 'hello' && this.isHost) { if (m.v !== N.PROTO) { this.send({ k: 'bye', why: 'version' }); return; }
       if (m.resume && S.net && !S.b.over && this.state === 'match') { S.net.sendSync('reconnect'); return; }
       if (this.state === 'match' && S.net && !S.b.over) return;
+      if (this.state === 'ready') { this.sendPre(); return; } // R3-2: a replayed hello re-announces, it never resets the ready countdown
       this.peerDeck = validDecks([m.deck, D.DEFAULT_DECKS.colossus])[0]; this.peerName = String(m.name || '').slice(0, 16); this.sendPre(); this.pre(this.peerDeck); return; }
-    if (m.k === 'pre') { this.peerName = String(m.name || '').slice(0, 16); if (this.state === 'ready') $('preOpp').textContent = this.peerName || 'Opponent'; if (!this.isHost && this.state === 'lobby') { this.sendPre(); this.pre(validDecks([String(m.d1 || '').split(',').concat(String(m.d2 || '').split(',')).filter(Boolean), D.DEFAULT_DECKS.colossus])[0]); } return; }
+    if (m.k === 'pre') { this.peerName = String(m.name || '').slice(0, 16); if (this.state === 'ready') $('preOpp').textContent = this.peerName || 'Opponent'; if (!this.isHost && this.state === 'lobby') { this.sendPre(); this.hostDeck = validDecks([String(m.d1 || '').split(',').concat(String(m.d2 || '').split(',')).filter(Boolean), D.DEFAULT_DECKS.colossus])[0]; this.pre(this.hostDeck); } return; }
     if (m.k === 'rdy') { this.peerReady = true; this.preUi(); if (this.isHost && this.meReady && this.state === 'ready') this.begin(); return; }
-    if (m.k === 'start' && !this.isHost) { this.start(m.seed, validDecks(m.decks), 1, Number.isInteger(m.delay) ? m.delay : ((m.seed & 15) >= N.DELAY ? m.seed & 15 : undefined)); return; }
+    if (m.k === 'start' && !this.isHost) { // R3-1: a start must match the ready check and can't restart a running match
+      if (S.net && S.b && !S.b.over && this.state === 'match') return;
+      { const dk = validDecks(m.decks), same = (a, b) => !!a && !!b && a.length === b.length && a.every((c, i) => c === b[i]);
+        if (!same(dk[1], validDecks([S.decks[0], D.DEFAULT_DECKS.colossus])[0])) { console.warn('start: wrong guest deck'); return; }
+        if (this.hostDeck && !same(dk[0], this.hostDeck)) { console.warn('start: host deck differs from the ready check'); return; } }
+      this.hostDeck = null; this.start(m.seed, validDecks(m.decks), 1, Number.isInteger(m.delay) ? m.delay : ((m.seed & 15) >= N.DELAY ? m.seed & 15 : undefined)); return; }
     if (m.k === 'rematch') { this.peerWants = true; if (this.isHost && this.want) this.begin(); else if (!this.want) { $('resAgain').textContent = 'Accept rematch'; banner('Opponent wants a rematch', 1800); } return; }
     if (m.k === 'bye') { this.peerLeft(); return; }
     if (S.net) { S.net.onMessage(m); if (m.k === 'sync') { evSeen = S.b.events.length; S.handKey = ''; } }
@@ -898,7 +904,7 @@ const OL = {
     if (S.acc > .5 * fast) S.acc = .5 * fast; },
   netUi() { const el = $('netInfo'), on = S.mode === 'online' && !!S.net; el.classList.toggle('hidden', !on); if (!on) { $('netOverlay').classList.add('hidden'); return; }
     const lost = !!this.lostAt, r = Math.round(this.rtt); const bars = lost ? 0 : !r ? 2 : r < 90 ? 4 : r < 160 ? 3 : r < 260 ? 2 : 1; el.innerHTML = `<i class="bars b${bars}"><b></b><b></b><b></b><b></b></i>${lost ? 'offline' : r ? r + ' ms' : '· · ·'}`; el.title = 'Connection quality'; el.className = 'net ' + (lost ? 'bad' : r > 180 ? 'mid' : 'good');
-    const Ls = S.net, stall = !lost && !S.b.over && Ls && Ls.stuckAt && Date.now() - Ls.stuckAt > 10000, broken = !S.b.over && Ls && Ls.broken; // N2: peer answers pings but sends no frames
+    const Ls = S.net, stall = !lost && !S.b.over && Ls && ((Ls.stuckAt && Date.now() - Ls.stuckAt > 10000) || Ls.stallMs > 8000), broken = !S.b.over && Ls && Ls.broken; // N2: peer answers pings but sends no frames
     if (stall !== this.stallShown || broken !== this.brokenShown) { this.stallShown = stall; this.brokenShown = broken; const box = $('netOverlay');
       box.querySelector('b').textContent = broken ? 'Match out of sync' : stall ? 'Opponent not responding' : 'Connection lost';
       box.querySelector('span').textContent = broken ? 'The two games drifted apart and could not be repaired. Leave and start a rematch.' : stall ? 'They are connected but not playing. Wait, claim the win, or leave.' : 'Reconnecting to your opponent… the match resumes where it stopped.';

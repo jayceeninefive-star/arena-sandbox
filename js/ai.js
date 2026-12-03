@@ -31,7 +31,7 @@ class AI {
     return false;
   }
   defend(threats, me) {
-    const hand = me.hand.map(id => D.CARD[id]).filter(c => c.cost <= me.energy);
+    const hand = me.hand.map(id => D.CARD[id]).filter((c, i) => c.cost <= me.energy && !(me.ready && me.ready[i] > this.b.t));
     if (!hand.length) return false;
     const lead = threats.slice().sort((a, b) => this.ly(a.y) - this.ly(b.y))[0];
     const air = threats.some(e => e.s.air), swarm = threats.filter(e => e.s.hp < 400).length, bigHp = threats.reduce((m, e) => Math.max(m, e.hp), 0);
@@ -64,7 +64,7 @@ class AI {
     return this.tryPlay(best, x, y);
   }
   attackPlay(me, leak) {
-    const hand = me.hand.map(id => D.CARD[id]).filter(c => c.cost <= me.energy);
+    const hand = me.hand.map(id => D.CARD[id]).filter((c, i) => c.cost <= me.energy && !(me.ready && me.ready[i] > this.b.t));
     if (!hand.length) return;
     const lane = this.laneChoice();
     const bx = lane === 0 ? 3.5 : 14.5;

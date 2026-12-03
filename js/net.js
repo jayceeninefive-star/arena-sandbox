@@ -7,6 +7,9 @@ const E = (typeof module !== 'undefined') ? require('./engine.js') : root.ArenaE
 const MAX_RESYNC = 5;
 // Decode a resync snapshot into a scratch battle and check its shape and ranges before it may replace ours (Cyber M2)
 function saneSnap(b, snap, T) { let o; try { o = Object.create(Object.getPrototypeOf(b)); o.restore(snap); } catch (e) { return false; }
+  if (Object.keys(b).sort().join() !== Object.keys(o).sort().join()) return false; // R3-3: same own fields as our battle, no extras
+  for (const k of Object.keys(o)) if (typeof Object.getPrototypeOf(b)[k] === 'function') return false; // nothing may shadow step/play/hash
+  if (!!o.over !== !!b.over || o.winner !== b.winner) return false; // a resync can't end or un-end the match
   const fin = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
   if (!fin(o.t, 0, 3600) || Math.abs(o.t - T * E.DT) > .2 || o.t < b.t - 3.1) return false; // battle time must match the tick, no big rewind
   if (!Array.isArray(o.players) || o.players.length !== 2 || !o.players.every(p => p && fin(p.energy, 0, 10.001) && fin(p.crowns, 0, 3))) return false;
@@ -35,7 +38,8 @@ class Lockstep {
   flush() { while (this.sentUpTo < this.T + this.D) { const t = ++this.sentUpTo; const cmds = this.sentUpTo === this.T + this.D ? this.pending.splice(0) : []; this.frame(t)[this.me] = cmds; const r = []; for (let q = t - 1; q >= t - 2; q--) { const f = this.frames.get(q); if (f && f[this.me]) r.push([q, f[this.me]]); } this.send(r.length ? { k: 'f', t, c: cmds, r } : { k: 'f', t, c: cmds }); } }
   canStep() { this.flush(); const f = this.frames.get(this.T); const ok = !!(f && f[0] && f[1]);
     // self-heal lost messages: if we've been stuck on the same tick, ask the peer to resend its frames from there
-    const now = Date.now(); if (ok) this.stuckAt = 0; else if (!this.stuckAt) this.stuckAt = now; else if (now - this.stuckAt > 450 && now - (this.rsAt || 0) > 600) { this.rsAt = now; this.send({ k: 'rs', t: this.T }); }
+    const now = Date.now(); { const d = Math.min(1000, now - (this.stT || now)); this.stT = now; this.stallMs = Math.max(0, (this.stallMs || 0) * Math.pow(.995, d / 33) + (ok ? 0 : d)); } // R3-5: decaying total of waiting time
+    if (ok) this.stuckAt = 0; else if (!this.stuckAt) this.stuckAt = now; else if (now - this.stuckAt > 450 && now - (this.rsAt || 0) > 600) { this.rsAt = now; this.send({ k: 'rs', t: this.T }); }
     return ok; }
   step() {
     const f = this.frames.get(this.T), b = this.b;
@@ -98,9 +102,9 @@ class PeerTransport { // zero-server fallback: public PeerJS signalling (0.peerj
     this.peer.on('error', e => { const t = e && e.type; if (t === 'unavailable-id') this.onerror && this.onerror('Room code already in use'); else if (t === 'peer-unavailable') { if (!this.everOpen) this.onerror && this.onerror('Room not found'); else this.retry(); } else if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') { if (!this.everOpen) this.onerror && this.onerror('Cannot reach the match server'); } });
   }
   dial() { if (this.dead) return; const c = this.peer.connect(PEER_PREFIX + this.code, { reliable: true, serialization: 'json' }); this.bind(c); }
-  retry() { if (this.dead || this.isHost) return; clearTimeout(this._rt); this._rt = setTimeout(() => { if (this.dead) return; if (this.peer.disconnected) try { this.peer.reconnect(); } catch (e) { } if (!this.conn || !this.conn.open) this.dial(); }, 1500); }
+  retry() { if (this.dead || this.isHost || (this.tries = (this.tries || 0) + 1) > 40) return; /* R3-4: capped redial */ clearTimeout(this._rt); this._rt = setTimeout(() => { if (this.dead) return; if (this.peer.disconnected) try { this.peer.reconnect(); } catch (e) { } if (!this.conn || !this.conn.open) this.dial(); }, 1500); }
   bind(c) { this.conn = c;
-    c.on('open', () => { if (this.conn !== c) return; this.everOpen = true; this.onopen && this.onopen(); });
+    c.on('open', () => { if (this.conn !== c) return; this.everOpen = true; this.tries = 0; this.onopen && this.onopen(); });
     c.on('data', d => { if (this.conn === c && d && typeof d === 'object') this.onmsg && this.onmsg(d); });
     const lost = () => { if (this.conn !== c || this.dead) return; this.onlost && this.onlost(); this.retry(); };
     c.on('close', lost); c.on('error', lost); this.watchIce(c); }
@@ -129,14 +133,14 @@ class RelayTransport { // our own tiny Node relay (server/relay.js): plain WebSo
   connect() { if (this.dead) return; let ws;
     try { if (!this.tok) this.tok = hex32(); ws = new WebSocket(this.url.replace(/\/$/, '') + '/room/' + this.code + '?role=' + (this.isHost ? 'host' : 'guest') + '&v=' + RELAY_V + '&tok=' + this.tok); } catch (e) { this.onerror && this.onerror('Bad relay URL'); return; }
     this.ws = ws;
-    ws.onopen = () => { this.everConnected = true; if (this.isHost) this.onready && this.onready(); };
+    ws.onopen = () => { this.everConnected = true; this.backoff = 0; if (this.isHost) this.onready && this.onready(); };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.k === '$peer') { const was = this.peerOn; this.peerOn = m.on; if (m.on) this.onopen && this.onopen(); else if (was) this.onlost && this.onlost(); return; }
       if (m.k === '$hello' || m.k === '$slow') return; // relay info / back-off notice (the lockstep rs self-heal covers dropped frames)
       if (m.k === '$err') { const T = { ROOM_NOT_FOUND: 'Room not found', ROOM_FULL: 'Room is full', ROOM_IN_USE: 'Room code already in use', RATE: 'Too many rooms right now, try again in a minute', BUSY: 'Server busy, try again shortly', IDLE: 'Room closed (idle)', FLOOD: 'Disconnected (too much traffic)', PROTOCOL: 'Disconnected (bad data)' };
         this.onerror && this.onerror(T[m.code] || m.msg || 'Server error'); this.dead = true; try { ws.close(); } catch (e) { } return; }
       this.onmsg && this.onmsg(m); };
-    ws.onclose = ev => { if (this.ws !== ws || this.dead) return; const cc = ev && ev.code; if (cc === 4000 || cc === 4003 || cc === 4008 || cc === 4010) { this.dead = true; this.onerror && this.onerror(cc === 4000 ? 'Opened on another tab or device' : cc === 4010 ? 'Room closed (idle)' : 'Disconnected by the server'); return; } if (!this.everConnected) { this.onerror && this.onerror('Cannot reach the match server'); return; } if (this.peerOn) { this.peerOn = false; this.onlost && this.onlost(); } setTimeout(() => this.connect(), 1500); };
+    ws.onclose = ev => { if (this.ws !== ws || this.dead) return; const cc = ev && ev.code; if (cc === 4000 || cc === 4003 || cc === 4008 || cc === 4010) { this.dead = true; this.onerror && this.onerror(cc === 4000 ? 'Opened on another tab or device' : cc === 4010 ? 'Room closed (idle)' : 'Disconnected by the server'); return; } if (!this.everConnected) { this.onerror && this.onerror('Cannot reach the match server'); return; } if (this.peerOn) { this.peerOn = false; this.onlost && this.onlost(); } this.backoff = Math.min(15000, (this.backoff || 940) * 1.6); setTimeout(() => this.connect(), this.backoff); }; // R3-4: backoff
   }
   reconnectNow() { try { this.ws && this.ws.close(); } catch (e) { } }
   send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }

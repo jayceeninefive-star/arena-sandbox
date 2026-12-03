@@ -2,6 +2,7 @@
 // Coordinates: x 0..18 (left->right), y 0..32. Side 0 (you) owns y<15, side 1 owns y>17. River y 15..17.
 (function (root) {
 const D = (typeof module !== 'undefined') ? require('./cards.js') : root.ArenaData;
+const REFILL = 1.0; // hand refill delay (s): a card that just came into the hand can't be played for a moment, so cheap cycle cards can't be chained instantly
 const W = 18, H = 32, RIVER0 = 15, RIVER1 = 17;
 const BACK_ROW = [6, 12]; // back row: only x 6..12 (behind the command bunker) is placeable (tile guide: rakda3.net)
 const BRIDGES = [3.5, 14.5], BRIDGE_HALF = 1.5;
@@ -87,7 +88,7 @@ class Battle {
     deck = (deck || []).filter((id, i, a) => D.CARD[id] && a.indexOf(id) === i).slice(0, 8); if (!deck.length) deck = D.DEFAULT_DECKS.tusker.slice();
     const order = deck.slice();
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    return { side, deck, hand: order.slice(0, 4), queue: order.slice(4), energy: ENERGY_START, infinite: false, crowns: 0, spent: 0, played: 0 };
+    return { side, deck, hand: order.slice(0, 4), queue: order.slice(4), energy: ENERGY_START, infinite: false, crowns: 0, spent: 0, played: 0, ready: [0, 0, 0, 0] };
   }
   setDeck(side, deck) { const p = this.players[side]; const keep = { energy: p.energy, infinite: p.infinite, crowns: p.crowns }; this.players[side] = Object.assign(this.makePlayer(side, deck), keep); }
   // ---------- time / energy
@@ -138,12 +139,12 @@ class Battle {
   play(side, cardId, x, y, opt = {}) {
     const p = this.players[side]; const card = D.CARD[cardId]; if (!card || this.over) return { ok: false, why: 'bad' };
     const free = opt.free || p.infinite;
-    if (!opt.anyCard) { const hi = p.hand.indexOf(cardId); if (hi < 0) return { ok: false, why: 'not in hand' }; }
+    if (!opt.anyCard) { const hi = p.hand.indexOf(cardId); if (hi < 0) return { ok: false, why: 'not in hand' }; if (p.ready && p.ready[hi] > this.t + 1e-9) return { ok: false, why: 'refill' }; }
     if (!opt.anySpot && !this.canDeployAt(side, card, x, y)) return { ok: false, why: 'bad spot' };
     if (!free && p.energy < card.cost) return { ok: false, why: 'energy' };
     if (!free) p.energy -= card.cost;
     p.spent += card.cost; p.played++;
-    if (!opt.anyCard) { const hi = p.hand.indexOf(cardId); p.queue.push(cardId); p.hand[hi] = p.queue.shift(); } // push first: a deck of 4 or fewer cards just keeps its cards (never an empty slot)
+    if (!opt.anyCard) { const hi = p.hand.indexOf(cardId); p.queue.push(cardId); p.hand[hi] = p.queue.shift(); if (!p.ready) p.ready = [0, 0, 0, 0]; p.ready[hi] = this.t + REFILL; } // push first: a deck of 4 or fewer cards just keeps its cards (never an empty slot)
     x = clamp(x, 0.5, W - 0.5); y = clamp(y, 0.5, H - 0.5);
     this.events.push({ t: this.t, type: 'play', side, card: cardId, x, y });
     if (card.type === 'spell') this.castSpell(side, card, x, y);
