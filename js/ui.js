@@ -42,6 +42,7 @@ const MUZ = () => window.ARENA_MUZZLE || {};
 // pseudo-3D camera tilt: things further up the board draw a touch smaller (visual only; hit-tests untouched)
 const depthK = y => 1.035 - .07 * Math.max(0, Math.min(1, y / E.H));
 const FXHI = () => S.effects !== 'low';
+const ANDROID = /Android/i.test(navigator.userAgent); // no runtime offscreen-canvas art passes on Android (they came back as streaks)
 function setMuzzle(st, X, Y) { st.mz = [wx(X), wy(Y)]; st.mzT = VFX.t; }
 function setTorso(st, X, Y) { st.tor = [wx(X), wy(Y)]; st.torT = VFX.t; }
 function muzzleOf(id, fx, fy) { const st = id != null && RS.get(id); return st && st.mz && VFX.t - st.mzT < .6 ? st.mz : [fx, fy]; }
@@ -411,7 +412,7 @@ function draw() {
   for (const e of b.towers[0].concat(b.towers[1])) if (e.dead) drawRubble(e); // rubble is ground: draw it under units/huts (it used to cover anything standing on a fallen tower)
   for (const e of ents) if (!e.s.air) drawEntSafe(e);
   { // units standing right behind a tall tower are covered by its art: draw them again as a see-through silhouette (Many: 'tower died to one visible unit')
-    const tw = b.towers[0].concat(b.towers[1]).filter(t => !t.dead), hid = e => !e.tower && !e.s.bldg && tw.some(T => { const h = T.s.foot / 2; return Math.abs(e.x - T.x) < h + .3 && e.y > T.y - h * .2 && e.y < T.y + h + 2.4; });
+    const tw = b.towers[0].concat(b.towers[1]).filter(t => !t.dead), hid = e => !e.tower && !e.s.bldg && tw.some(T => { const h = T.s.foot / 2; return Math.abs(e.x - T.x) < h && e.y > T.y + .25 && e.y < T.y + h + 1.8; /* strictly behind (screen-above) the tower body */ });
     XR = .5; try { for (const e of ents) if (!e.s.air && hid(e)) drawEntSafe(e); } finally { XR = 1; } }
   for (const e of ents) if (e.s.air) drawEntSafe(e);
   for (const p of b.projs) drawProj(p);
@@ -516,7 +517,7 @@ let TINT = new WeakMap();
 // possible; images are decoded from encoded bytes, so the browser can always re-decode them, and the big canvas is released.
 function persist(cv, put) { try { if (cv && cv.toBlob) cv.toBlob(b => { if (!b) return; const im = new Image(); im.onload = () => { if (cv.__k !== undefined) im.__k = cv.__k; put(im); cv.width = cv.height = 0; }; im.src = URL.createObjectURL(b); }, 'image/png'); } catch (e) { } return cv; }
 function dropCaches() { TINT = new WeakMap(); STY_T = new WeakMap(); DECOR = null; LIGHT = null; }
-function tint(img, kind, cell) { let m = TINT.get(img); if (!m) { m = {}; TINT.set(img, m); } const key = kind + (cell ? '@' + Math.round(cell) : ''); if (m[key] !== undefined) return m[key];
+function tint(img, kind, cell) { if (ANDROID) return null; let m = TINT.get(img); if (!m) { m = {}; TINT.set(img, m); } const key = kind + (cell ? '@' + Math.round(cell) : ''); if (m[key] !== undefined) return m[key];
   let cv = null; try { const w = img.width, h = img.height; if (w && h && w * h <= 4096 * 4096) { cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
     g.drawImage(img, 0, 0); const k = Math.max(1.5, (cell || Math.min(w, h)) / 42); // rim width scales with one frame, not the whole sheet
     if (kind === 'dark') { g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(14,18,22,.9)'; g.fillRect(0, 0, w, h); }
@@ -524,7 +525,7 @@ function tint(img, kind, cell) { let m = TINT.get(img); if (!m) { m = {}; TINT.s
   m[key] = cv; if (cv) persist(cv, im => { if (m[key] === cv) m[key] = im; }); return cv; }
 // chunky stylized tower pass (cached once per sprite): warm + saturated colour push and a dark ink outline. Pixel-level, since ctx.filter is unreliable on Safari.
 let STY_T = new WeakMap();
-function styTower(img) { if (!img || !img.width) return img; let o = STY_T.get(img); if (o !== undefined) return o || img; o = null;
+function styTower(img) { if (!img || !img.width || ANDROID) return img; let o = STY_T.get(img); if (o !== undefined) return o || img; o = null;
   try { const w = img.width, h = img.height, k = Math.max(2, Math.round(Math.min(w, h) / 90)), cv = document.createElement('canvas'); cv.width = w + k * 2; cv.height = h + k * 2; const x = cv.getContext('2d');
     const src = document.createElement('canvas'); src.width = w; src.height = h; const sc = src.getContext('2d'); sc.drawImage(img, 0, 0); const d = sc.getImageData(0, 0, w, h), p = d.data;
     for (let i = 0; i < p.length; i += 4) { if (!p[i + 3]) continue; let r = p[i], g = p[i + 1], b = p[i + 2]; const l = .3 * r + .59 * g + .11 * b; r = l + (r - l) * 1.35; g = l + (g - l) * 1.35; b = l + (b - l) * 1.35;
@@ -568,7 +569,8 @@ function drawEnt(e) {
   if (e.tower) {
     const h = s.foot / 2, col = SIDE_COL[e.side];
     const tn = `towers3d/${e.towerKind === 'keep' ? 'keep' : 'guard'}_${e.side ? 'red' : 'blue'}`, img = (e.hp < e.maxHp * 0.5 && ART.extra[tn + '_damaged']) || ART.extra[tn] || ART.extra[`towers/tower_${e.towerKind === 'keep' ? 'beacon' : 'pylon'}_${e.side ? 'red' : 'blue'}_${e.hp < e.maxHp * 0.5 ? 'damaged' : 'idle'}`];
-    if (img) { const _st = S.classicArena ? img : styTower(img); const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(sx(e.x + .3), sy(e.y - h + .2), wd * ts * .55, ts * h * .5, 0, 0, 7); c.fill(); sideFace(c, img, ts * .1, ts * .22, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const ek = _st !== img ? (_st.__k || 0) * wd * ts : 0; c.drawImage(_st, sx(e.x - wd / 2) - ek, sy(e.y - h + ht) + ts * .1 - ek * 1.1, wd * ts + ek * 2, ht * ts + ek * 2.2); } rimDraw(c, img, 1, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const st = RS.get(e.id); if (st) { const top = sy(e.y - h + ht) + ts * .1, t = e.target && !e.target.dead ? e.target : null, ang = t ? Math.atan2(-(t.y - e.y), t.x - e.x) : (e.side ? Math.PI / 2 : -Math.PI / 2); setMuzzle(st, sx(e.x) + Math.cos(ang) * ts * .55, top + ht * ts * (e.towerKind === 'keep' ? .3 : .22) + Math.sin(ang) * ts * .25); setTorso(st, sx(e.x), top + ht * ts * .5); } } const ft = (RS.get(e.id) || {}).flash || 0; if (ft > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = ft / .14 * .35; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); c.restore(); } }
+    if (img) { const _bk = !S.classicArena && ART.extra[(img === ART.extra[tn + '_damaged'] ? tn + '_damaged' : tn) + '_sty']; if (_bk && _bk.__k === undefined) _bk.__k = (_bk.width - img.width) / 2 / img.width; // pre-baked stylized tower (build time): Android Chrome corrupted the runtime offscreen copy into streaks
+      const _st = S.classicArena ? img : (_bk || (ANDROID ? img : styTower(img))); const wd = h * 2 * 1.28, ht = wd * img.height / img.width * 1.1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(sx(e.x + .3), sy(e.y - h + .2), wd * ts * .55, ts * h * .5, 0, 0, 7); c.fill(); if (!ANDROID) sideFace(c, img, ts * .1, ts * .22, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const ek = _st !== img ? (_st.__k || 0) * wd * ts : 0; c.drawImage(_st, sx(e.x - wd / 2) - ek, sy(e.y - h + ht) + ts * .1 - ek * 1.1, wd * ts + ek * 2, ht * ts + ek * 2.2); } if (!ANDROID) rimDraw(c, img, 1, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); { const st = RS.get(e.id); if (st) { const top = sy(e.y - h + ht) + ts * .1, t = e.target && !e.target.dead ? e.target : null, ang = t ? Math.atan2(-(t.y - e.y), t.x - e.x) : (e.side ? Math.PI / 2 : -Math.PI / 2); setMuzzle(st, sx(e.x) + Math.cos(ang) * ts * .55, top + ht * ts * (e.towerKind === 'keep' ? .3 : .22) + Math.sin(ang) * ts * .25); setTorso(st, sx(e.x), top + ht * ts * .5); } } const ft = (RS.get(e.id) || {}).flash || 0; if (ft > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = ft / .14 * .35; c.drawImage(img, sx(e.x - wd / 2), sy(e.y - h + ht) + ts * .1, wd * ts, ht * ts); c.restore(); } }
     else {
       c.fillStyle = '#2a2f3a'; c.fillRect(sx(e.x - h), sy(e.y + h), h * 2 * ts, h * 2 * ts);
       c.fillStyle = col; c.fillRect(sx(e.x - h + .2), sy(e.y + h - .2), (h * 2 - .4) * ts, (h * 2 - .4) * ts);
