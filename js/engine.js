@@ -160,7 +160,11 @@ class Battle {
       let ox = 0, oy = 0;
       if (n > 1) { const ring = n > 7 ? (i < 6 ? 0.9 : 1.7) : (n <= 3 ? 0.6 : 0.9); const k = n > 7 ? (i < 6 ? 6 : n - 6) : n; const a = (i % k) / k * Math.PI * 2 + (n > 7 && i >= 6 ? 0.3 : 0);
         ox = DM.cos(a) * ring; oy = DM.sin(a) * ring; if (n > 7 && i === n - 1) { ox = oy = 0; } }
-      const e = this.spawnUnit(card.unit, side, clamp(x + ox, 0.5, W - 0.5), clamp(y + oy, 0.5, H - 0.5));
+      let px = clamp(x + ox, 0.5, W - 0.5), py = clamp(y + oy, 0.5, H - 0.5);
+      if (n > 1) { const us = D.UNITS[card.unit]; if (us && !us.air) for (const t of this.towers[0].concat(this.towers[1])) { // B6 (So): a swarm offset never lands inside a tower footprint (it used to pop out 1.3-1.6 tiles on the first tick)
+        if (t.dead) continue; const h = t.s.foot / 2 + (us.cr || .4) * 0.6 + 0.05, dx = px - t.x, dy = py - t.y;
+        if (Math.abs(dx) < h && Math.abs(dy) < h) { if (h - Math.abs(dx) < h - Math.abs(dy)) px = t.x + (dx < 0 ? -h : h); else py = t.y + (dy < 0 ? -h : h); px = clamp(px, 0.5, W - 0.5); py = clamp(py, 0.5, H - 0.5); } } }
+      const e = this.spawnUnit(card.unit, side, px, py);
       e.deploy = card.dt + delayBase; e.cardId = card.id; out.push(e);
     }
     // swarm stagger: units appear one after another, left-most to right-most, then front to back (from the deployer's view)
@@ -346,12 +350,12 @@ class Battle {
     if (this.over) return;
     this.t += dt; if (!this.opts.noClock) this.clock += dt;
     // clock
-    if (!this.opts.noClock && !this.overtime && this.clock >= REG_TIME) {
+    if (!this.opts.noClock && !this.opts.noEnd && !this.overtime && this.clock >= REG_TIME) { // B5 (So): noEnd must not early-return every tick
       const c0 = this.players[0].crowns, c1 = this.players[1].crowns;
       if (c0 !== c1) { this.finish(c0 > c1 ? 0 : 1); return; }
       this.overtime = true; this.events.push({ t: this.t, type: 'overtime' });
     }
-    if (!this.opts.noClock && this.overtime && this.clock >= REG_TIME + OT_TIME) { // tiebreak: lowest tower HP loses
+    if (!this.opts.noClock && !this.opts.noEnd && this.overtime && this.clock >= REG_TIME + OT_TIME) { // tiebreak: lowest tower HP loses
       const low = s => Math.min(...this.towers[s].filter(t => !t.dead).map(t => t.hp));
       const l0 = low(0), l1 = low(1); this.finish(l0 === l1 ? -1 : (l0 > l1 ? 0 : 1)); return;
     }
@@ -387,7 +391,7 @@ class Battle {
     if (s.hides) { if (t && this.edgeDist(e, t) <= s.rng) { e.hidden = false; e.hideTimer = s.hides; } else { e.hideTimer -= dt; if (e.hideTimer <= 0) e.hidden = true; } }
     if (!t) { e.attacking = false; return; }
     const d = this.rangeDist(e, t);
-    if (d <= s.rng + (e.attacking ? 0 : 0.1)) { // tiny entry tolerance: collision push-back can otherwise hold a unit 0.01 tiles outside range forever
+    if (d <= s.rng + 0.1) { // B3 (So): same tolerance to start and keep attacking (no flicker at tower faces) // tiny entry tolerance: collision push-back can otherwise hold a unit 0.01 tiles outside range forever
       // first-hit delay only on a fresh engagement; a retarget keeps the hit-speed cooldown (audit #5)
       if (!e.attacking) { e.attacking = true; const fh = e.fhsOv != null ? e.fhsOv : (s.fhs || 0); e.atkTimer = e.lastAtk == null ? fh : Math.max(0, s.hs - (this.t - e.lastAtk)); }
       e.atkTimer -= dt * sm;
@@ -491,7 +495,7 @@ class Battle {
         if (a.y > RIVER0 - 0.1 && a.y < RIVER1 + 0.1 && !a.s.jump) {
           const bx = BRIDGES.reduce((p, q) => Math.abs(q - a.x) < Math.abs(p - a.x) ? q : p);
           if (Math.abs(a.x - bx) > BRIDGE_HALF - 0.2) {
-            if (a.y > RIVER0 && a.y < RIVER1) a.x = bx + Math.sign(a.x - bx) * (BRIDGE_HALF - 0.2);
+            if (a.y > RIVER0 && a.y < RIVER1) a.y = (a.y - RIVER0 < RIVER1 - a.y) ? RIVER0 : RIVER1; // B1 (So): push out of the river onto the nearer bank, never teleport sideways onto a bridge
           }
         }
       }

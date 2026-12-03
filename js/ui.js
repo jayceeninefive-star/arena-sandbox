@@ -410,6 +410,9 @@ function draw() {
   drawDead();
   for (const e of b.towers[0].concat(b.towers[1])) if (e.dead) drawRubble(e); // rubble is ground: draw it under units/huts (it used to cover anything standing on a fallen tower)
   for (const e of ents) if (!e.s.air) drawEntSafe(e);
+  { // units standing right behind a tall tower are covered by its art: draw them again as a see-through silhouette (Many: 'tower died to one visible unit')
+    const tw = b.towers[0].concat(b.towers[1]).filter(t => !t.dead), hid = e => !e.tower && !e.s.bldg && tw.some(T => { const h = T.s.foot / 2; return Math.abs(e.x - T.x) < h + .3 && e.y > T.y - h * .2 && e.y < T.y + h + 2.4; });
+    XR = .5; try { for (const e of ents) if (!e.s.air && hid(e)) drawEntSafe(e); } finally { XR = 1; } }
   for (const e of ents) if (e.s.air) drawEntSafe(e);
   for (const p of b.projs) drawProj(p);
   for (const f of b.fx) if (f.k === 'beam') { c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; const fl = .7 + .3 * Math.sin(VFX.t * 40);
@@ -490,7 +493,7 @@ function rbFrame(e, s, st, m) {
     if (since < (n - hf) / a.fps) fr = Math.min(n - 1, hf + Math.floor(since * a.fps)); // fire + recoil after the shot
     else if (e.atkTimer <= wind) fr = Math.max(0, Math.min(hf - 1, Math.floor(hf - e.atkTimer * a.fps))); // raise / aim wind-up
     return { dir, row: a.row[dir], fr }; }
-  if (st.moving) { const a = A.walk, n = a.n[dir]; return { dir, row: a.row[dir], fr: ((Math.floor(st.walk / (Math.PI * 2) * n) % n) + n) % n }; }
+  if (st.moving) { const a = A.walk, n = a.n[dir]; return { dir, row: a.row[dir], fr: ((Math.floor(st.walk / (Math.PI * 2) * n * (a.fps || 14) / 14) % n) + n) % n }; } // clips.walk.fps per unit (14 = the stride-matched default; scout runs at 20)
   const a = A.idle, n = a.n[dir]; return { dir, row: a.row[dir], fr: Math.floor((VFX.t + st.ph) * a.fps) % n };
 }
 function drawDead() { const c = ctx;
@@ -549,7 +552,7 @@ function unitAudio() { const A2 = window.ArenaAudio; if (!A2 || !A2.loop) return
   for (const k of A2.loopKeys()) if (!want.has(k)) A2.loopStop(k);
   for (const [k, [nm, g]] of want) A2.loop(k, nm, g, .94 + (parseInt(k.slice(1), 10) % 13) * .01); }
 // never let one unit's draw error (or a NaN transform) blank the rest of the frame: isolate each draw, fall back to a team-colored token
-const DRAW_ERR = new Set();
+const DRAW_ERR = new Set(); let XR = 1; // x-ray alpha for units hidden behind a tower sprite
 function drawEntSafe(e) { const c = ctx; c.save(); try { drawEnt(e); } catch (err) { if (!DRAW_ERR.has(e.uid)) { DRAW_ERR.add(e.uid); console.warn('drawEnt', e.uid, err); } c.restore(); c.save(); try { drawToken(e); } catch (_) { } } c.restore(); }
 function drawToken(e) { if (!Number.isFinite(e.x + e.y)) return; const c = ctx, ts = L.ts, r = Math.max(.35, (e.s.cr || .5)); c.globalAlpha = 1;
   c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(sx(e.x), sy(e.y), r * ts, r * ts * .5, 0, 0, 7); c.fill(); c.fillStyle = SIDE_COL[e.side]; c.strokeStyle = '#fff'; c.lineWidth = Math.max(1.5, ts * .07); c.beginPath(); c.arc(sx(e.x), sy(e.y + r * .9), r * ts * .8, 0, 7); c.fill(); c.stroke(); }
@@ -573,7 +576,7 @@ function drawEnt(e) {
     return;
   }
   const info = UNIT_COLOR[e.uid] || { color: '#999', glyph: 'orb' };
-  const r = Math.max(.42, s.cr) * (s.bldg ? 1.1 : 1.0), lift = s.air ? .55 : 0;
+  const r = Math.max(.42, s.cr) * (s.bldg ? 1.1 : 1.0), styAir = s.air && RBM[e.uid] && RBM[e.uid].sty, lift = s.air && !styAir ? .55 : 0; // stylized air art (drone/heli) has its pivot and shadow at the ground point: no extra lift or code shadow
   const st = RS.get(e.id) || { face: 1, flash: 0, walk: 0, ph: 0, born: 0 };
   const base = e.uid;
   const shF = !s.bldg && ART.extra['sheets/' + base], shB = shF && ART.extra['sheets/' + base + '_back'];
@@ -593,20 +596,20 @@ function drawEnt(e) {
     const idle = !st.moving && row === 0 && !s.air;
     const breathe = idle ? 1 + Math.sin(VFX.t * 2.4 + st.ph) * .022 : 1;
     const fidget = idle ? Math.sin(VFX.t * .9 + st.ph * 3) * Math.max(0, Math.sin(VFX.t * .37 + st.ph)) * .05 : 0;
-    const hov = s.air ? Math.sin(VFX.t * 3 + st.ph) * .1 : 0;
+    const hov = s.air && !styAir ? Math.sin(VFX.t * 3 + st.ph) * .1 : 0;
     const bounce = veh && st.moving ? Math.abs(Math.sin(VFX.t * 17 + st.ph)) * .045 : 0;
     const hit = st.flash > 0 ? st.flash / .14 : 0;
     const gw = !s.air && !veh && !RBM[e.uid] ? (st.mvA || 0) : 0, hop = Math.abs(Math.sin(st.walk)) * .14 * gw, sway = Math.sin(st.walk) * .075 * gw; // procedural walk: the sheet walk rows barely move (audit 2-6% px), so drive a step hop + rock from the distance-based walk phase
     const lean = (st.moving ? (st.vx || 0) * 2.6 : 0) + (s.air ? (st.vx || 0) * 1.6 : 0) + fidget + sway * st.face - (row === 1 ? kick * .1 * st.face : 0);
     st.sh = sh; st.sw = H; st.shh = H; st.nf = NF;
-    { const alt = s.air ? 1 + hov : 0; c.fillStyle = 'rgba(0,0,0,' + (s.air ? .2 - hov * .3 : .38) + ')'; c.beginPath(); c.ellipse(sx(ex + .1 + alt * .35), sy(ey - .05 - alt * .3), r * ts * (s.air ? .85 - hov * .4 : 1.1) * pk, r * ts * (s.air ? .38 - hov * .2 : .5) * pk, 0, 0, 7); c.fill(); } // air: the shadow sits off to the light's far side by altitude
+    if (!styAir) { const alt = s.air ? 1 + hov : 0; c.fillStyle = 'rgba(0,0,0,' + (s.air ? .2 - hov * .3 : .38) + ')'; c.beginPath(); c.ellipse(sx(ex + .1 + alt * .35), sy(ey - .05 - alt * .3), r * ts * (s.air ? .85 - hov * .4 : 1.1) * pk, r * ts * (s.air ? .38 - hov * .2 : .5) * pk, 0, 0, 7); c.fill(); } // air: the shadow sits off to the light's far side by altitude
     if (!s.air) { c.strokeStyle = e.side ? 'rgba(255,110,60,.9)' : 'rgba(60,210,230,.9)'; c.lineWidth = Math.max(1.5, ts * .08); c.beginPath(); c.ellipse(sx(ex), sy(ey - .02), r * ts * .95, r * ts * .44, 0, 0, 7); c.stroke(); }
     const popSq = pop < 1 ? Math.sin(pop * Math.PI) * .2 : 0, step = !s.air && !veh ? (RBM[e.uid] ? Math.sin(st.walk * 2) * .04 * (st.mvA || 0) : -Math.cos(st.walk * 2) * .055 * gw) : 0; // juice: landing squash, per-step squash/stretch
     const W = H * pk * (1 + hit * .09 + popSq - step * .6), HH = H * pk * breathe * (1 - hit * .1 - popSq * .8 + step) * (1 - bounce * .3), px = sx(ex) - st.face * kick * ts * .1 + (st.kx || 0) * ts, py = sy(ey + lift + hov + drop + bounce + hop) + r * ts * .35;
     if (e.deploy > 0) { const dt0 = (D.CARD[e.cardId] || {}).dt || 1, k = Math.max(0, Math.min(1, e.deploy / dt0)); c.save(); c.strokeStyle = e.side ? 'rgba(255,122,69,.95)' : 'rgba(63,208,224,.95)'; c.lineWidth = Math.max(2, ts * .1); c.beginPath(); c.ellipse(sx(ex), sy(ey), r * ts * 1.05, r * ts * .5, 0, -Math.PI / 2, -Math.PI / 2 + (1 - k) * Math.PI * 2); c.stroke(); c.restore(); }
     const rot = Math.max(-.22, Math.min(.22, lean)), cR = Math.cos(rot), sR = Math.sin(rot), toScr = (lx, ly) => [px + lx * st.face * cR - ly * sR, py + lx * st.face * sR + ly * cR];
     setTorso(st, ...toScr(0, -HH * .45));
-    c.save(); c.globalAlpha = e.deploy > 0 ? .45 + .25 * Math.sin(VFX.t * 14) : (e.hidden ? .45 : 1); const ga = c.globalAlpha; c.translate(px, py); c.rotate(rot); c.scale(st.face, 1);
+    c.save(); c.globalAlpha = e.deploy > 0 ? .45 + .25 * Math.sin(VFX.t * 14) : (e.hidden ? .45 : 1) * XR; const ga = c.globalAlpha; c.translate(px, py); c.rotate(rot); c.scale(st.face, 1);
     const rbm = RBM[e.uid], rbI = rbm && (ART.extra[rbKey(rbm, e.uid) + (e.side ? '_red' : '_blue')] || ART.extra[rbKey(rbm, e.uid) + '_blue']);
     if (rbI) { const f = rbFrame(e, s, st, rbm), k = ts / rbm.tile * pk, cw = rbm.cw, ch = rbm.ch; st.rb = rbm; st.rbI = rbI; st.rbDir = f.dir;
       { const ma = MUZ()[e.uid], mr = ma && (rbm.sty ? ma.rbs : ma.rb), ar = mr && mr[f.dir], a = ar && (f.row === rbm.anims.attack.row[f.dir] ? ar[Math.min(ar.length - 1, f.fr)] : ar[rbm.anims.attack.hit[f.dir] || 0]);
@@ -662,7 +665,7 @@ function drawEnt(e) {
     if (!s.air) { c.strokeStyle = e.side ? 'rgba(255,90,95,.85)' : 'rgba(75,139,255,.9)'; c.lineWidth = Math.max(1.5, ts * .09); c.beginPath(); c.ellipse(sx(e.x), sy(e.y - .02), r * ts * .95, r * ts * .44, 0, 0, 7); c.stroke(); }
     const w = hgt * spr.width / spr.height * ts * pk, hh = hgt * ts * sq * pk;
     const px = sx(e.x + lx), py = sy(e.y + ly + lift + bob) + r * ts * .35;
-    c.save(); c.globalAlpha = e.deploy > 0 ? .6 : (e.hidden ? .45 : 1); c.translate(px, py); c.scale(st.face * (e.side ? 1 : 1), 1);
+    c.save(); c.globalAlpha = e.deploy > 0 ? .6 : (e.hidden ? .45 : 1) * XR; c.translate(px, py); c.scale(st.face * (e.side ? 1 : 1), 1);
     c.drawImage(spr, -w / 2, -hh, w, hh);
     if (st.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, st.flash / .14) * .7; c.drawImage(spr, -w / 2, -hh, w, hh); c.globalCompositeOperation = 'source-over'; }
     c.restore(); c.globalAlpha = 1;
@@ -673,7 +676,7 @@ function drawEnt(e) {
   }
   if (s.air) { c.fillStyle = '#0004'; c.beginPath(); c.ellipse(sx(e.x), sy(e.y), r * ts * .9, r * ts * .45, 0, 0, 7); c.fill(); }
   else { c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(sx(e.x + .08), sy(e.y - .1), r * ts * 1.1, r * ts * .55, 0, 0, 7); c.fill(); }
-  c.globalAlpha = e.deploy > 0 ? .55 : (e.hidden ? .45 : 1);
+  c.globalAlpha = e.deploy > 0 ? .55 : (e.hidden ? .45 : 1) * XR;
   const ic = ART.icons[info.cid];
   if (s.bldg) { c.fillStyle = SIDE_COL[e.side]; c.fillRect(sx(e.x - r), sy(e.y + r), r * 2 * ts, r * 2 * ts); c.fillStyle = info.color; c.fillRect(sx(e.x - r + .12), sy(e.y + r - .12), (r * 2 - .24) * ts, (r * 2 - .24) * ts); if (ic) { const d2 = r * ts * 2.2; c.drawImage(ic, sx(e.x) - d2 / 2, sy(e.y) - d2 / 2, d2, d2); } }
   else { c.beginPath(); c.arc(sx(e.x), sy(e.y + lift), r * ts, 0, 7); c.fillStyle = info.color; c.fill(); c.lineWidth = Math.max(2, ts * .12); c.strokeStyle = SIDE_COL[e.side]; c.stroke(); if (ic) { const d2 = r * ts * 1.9; c.drawImage(ic, sx(e.x) - d2 / 2, sy(e.y + lift) - d2 / 2, d2, d2); } else if (r * ts > 9) { c.save(); c.translate(sx(e.x), sy(e.y + lift)); ART.glyph(c, info.glyph, r * ts * 1.5); c.restore(); } }
@@ -749,11 +752,11 @@ let last = performance.now(), RA = 1;
 function drawLerp(fn) { const b = S.b, sw = []; if (b && !S.classicMotion) for (const e of b.ents) { if (e.tower) continue; const st = RS.get(e.id); if (!st || st.e !== e) continue; sw.push(e, e.x, e.y); e.x = st.x; e.y = st.y; }
   try { fn(); } finally { for (let i = 0; i < sw.length; i += 3) { sw[i].x = sw[i + 1]; sw[i].y = sw[i + 2]; } } }
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const rawDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, rawDt); last = now; // dt drives effects; the sim catches up on up to 0.25 s per frame so the clock keeps real time under frame drops
   if (S.demo && !S.net && !$('home').classList.contains('hidden')) { requestAnimationFrame(frame); return; } // the lobby art covers the board: don't simulate/draw the background skirmish
   if (S.fxFrozen) { if (S.b) withView(() => { drawLerp(() => { draw(); drawMuzzleDebug(); }); hud(); }); requestAnimationFrame(frame); return; }
   if (S.net) { OL.pump(dt); if (VFX.hitstop > 0) VFX.hitstop -= dt; }
-  else if (VFX.hitstop > 0) VFX.hitstop -= dt; else if (S.b && !S.b.over) { S.acc += dt * S.speed; let n = 0; while (S.acc >= E.DT && n < 12) { tick(); S.acc -= E.DT; n++; } if (n === 12) S.acc = 0; }
+  else if (VFX.hitstop > 0) VFX.hitstop -= dt; else if (S.b && !S.b.over) { S.acc += Math.min(.25, rawDt) * S.speed; let n = 0; while (S.acc >= E.DT && n < 12) { tick(); S.acc -= E.DT; n++; } if (n === 12) S.acc = 0; }
   RA = S.classicMotion ? 1 : Math.max(0, Math.min(1, S.acc / E.DT));
   if (S.b) withView(() => { vfxUpdate(dt); unitAudio(); drawLerp(() => { draw(); drawMuzzleDebug(); }); drawMarks(dt); renderHand(); hud(); checkEvents(); });
   requestAnimationFrame(frame);
@@ -820,7 +823,7 @@ $('resAgain').addEventListener('click', () => { if (S.mode === 'online') { OL.re
 $('resHome').addEventListener('click', () => { if (S.mode === 'online') OL.leave(); show('home'); });
 function handW() { const h = document.getElementById('hand'), w = h && h.getBoundingClientRect().width; return w > 120 ? w : window.innerWidth - 72; } // 4 cards must fit the hand's real width (it varies with the Next column, insets and browser zoom)
 function handScale() { const land = window.innerWidth > window.innerHeight && window.innerWidth >= 700; // ~25% smaller hand in portrait; side hand (2x2) in landscape sized by height
-  const k = land ? Math.max(.62, Math.min(1.05, (window.innerHeight - 150) / 2 / 125)) : Math.max(.5, Math.min(.8, (handW() - 3 * 4 - 4) / 4 / 76)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
+  const k = land ? Math.max(.55, Math.min(1.05, (window.innerHeight - 150) / 2 / 125, (window.innerHeight - 250) / 215)) /* short landscape: keep the 2x2 hand above the energy bar */ : Math.max(.5, Math.min(.8, (handW() - 3 * 4 - 4) / 4 / 76)); document.documentElement.style.setProperty('--hk', k.toFixed(3)); }
 handScale(); requestAnimationFrame(handScale);
 if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');
 // ---------- settings
@@ -1052,6 +1055,7 @@ function info(c) {
 $('licFonts').addEventListener('click', () => { const pre = $('licText'); if (!pre.classList.contains('hidden')) { pre.classList.add('hidden'); return; } let out = ''; let n = 0; ['ChakraPetch-OFL.txt', 'BarlowCondensed-OFL.txt'].forEach((f, i) => { const x = new XMLHttpRequest(); x.open('GET', 'hud/fonts/' + f); x.onload = () => { out += (i ? '\n\n' : '') + x.responseText; if (++n === 2) { pre.textContent = out; pre.classList.remove('hidden'); } }; x.onerror = () => { if (++n === 2) { pre.textContent = out || 'Licence files are in hud/fonts/.'; pre.classList.remove('hidden'); } }; x.send(); }); });
 // ---------- boot
 window.addEventListener('resize', () => { resize(); handScale(); });
+window.addEventListener('pointercancel', () => { if (S.drag) { dragCard(null); S.drag = null; S.sel = -1; S.handKey = ''; } S.pointer = null; }); // B2 (So): a cancelled touch (edge swipe, notification pull) drops the drag; the next tap won't place the card
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { resize(); handScale(); });
 { const sp = $('splash'), fill = $('splashFill'), off = () => { if (sp && !sp.classList.contains('out')) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); } }; // loading splash: art progress, never blocks more than 6 s
   ART.onProgress = (d, t) => { if (fill) fill.style.width = Math.round(100 * d / Math.max(1, t)) + '%'; }; setTimeout(off, 6000);
